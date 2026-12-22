@@ -18,6 +18,7 @@ services:
       args:
         <<: *local-supabase
         NEXT_PUBLIC_SUPABASE_PROXY: "1"
+        NEXT_PUBLIC_AUTH_PROVIDERS: google,facebook
     environment:
       <<: *local-supabase
     networks:

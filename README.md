@@ -59,6 +59,7 @@ The tests read OTP codes from the Mailpit API, so sign-in runs for real with no 
 | `trust-safety` | verify-to-reveal, 20/day reveal limit, owner view, report flow, 3 reports auto-hide |
 | `edit-listing` | edit price/rules/contact/photos, photo min and storage cleanup, slot clamping, unsaved edits discarded, non-owners blocked (UI + API) |
 | `listing-management` | per-bed pricing (wizard, edit, DB validation, budget uses cheapest bed), moving the pin, delete with confirm + photo cleanup, flagged listings can't be deleted |
+| `social-sign-in` | Google/Facebook pop-up (PKCE request, waiting state, cancel), pop-up hand-off back to the page, wizard publishes after pop-up sign-in, provider errors, pop-up-blocked fallback, in-app browser hides Google, emailed link regression |
 | `api-security` | RLS and constraints hit directly: anon writes, cross-landlord edits, verified forgery, storage isolation |
 
 Every spec fails on any uncaught browser error ([tests/e2e/fixtures.ts](tests/e2e/fixtures.ts)). `npm run test:e2e:fresh` resets the local DB first (tests add listings).
@@ -76,6 +77,17 @@ The zones are **heuristic** for now: estimated reach from typical speed and a tr
 - Migrations: `supabase/migrations/`. Seed (local only): `supabase/seed.sql`.
 - **The repo is linked to the hosted Supabase project through GitHub.** Pushing migrations to `main` applies them to the hosted database.
 - Email templates: `supabase/templates/`. Used locally automatically; paste them into the hosted dashboard yourself.
+
+## Google & Facebook sign-in
+
+Buttons only appear for providers listed in `NEXT_PUBLIC_AUTH_PROVIDERS` (e.g. `google,facebook`), set at build time. Turn a provider on in this order:
+
+1. **Google:** in Google Cloud Console, open APIs & Services > Credentials and create an OAuth client (Web). Add the redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`.
+2. **Facebook:** at developers.facebook.com, create an app with Facebook Login. Use the same redirect URI. Going live requires the Privacy Policy URL (`/privacy`).
+3. In the Supabase dashboard, open Authentication > Sign In / Providers, enable the provider and paste its client ID and secret.
+4. Add the provider to `NEXT_PUBLIC_AUTH_PROVIDERS` on the host and redeploy.
+
+Sign-in opens in a pop-up so page state (like a landlord's draft photos) survives. When sign-in finishes, `/auth/callback` tells the waiting page over a `BroadcastChannel`. If pop-ups are blocked, it falls back to a full-page redirect. Google is hidden inside Facebook and Instagram in-app browsers, because Google refuses sign-in there.
 
 ## Error codes
 
