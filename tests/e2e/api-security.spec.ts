@@ -89,11 +89,15 @@ test.describe("API security & data integrity", () => {
     const reveals = await anon.from("contact_reveals").select("*");
     expect(reveals.data ?? []).toHaveLength(0);
 
-    const visible = await anon.rpc("get_listing_contact", { p_listing_id: id });
+    // Anonymous visitors must verify first; a signed-in tenant can reveal
+    const anonReveal = await anon.rpc("get_listing_contact", { p_listing_id: id });
+    expect(anonReveal.error).not.toBeNull();
+    const tenant = await signedInClient("hidden-tenant");
+    const visible = await tenant.sb.rpc("get_listing_contact", { p_listing_id: id });
     expect(visible.data).toEqual([{ phone: "09171112222", messenger: null }]);
 
     await sb.from("listings").update({ is_active: false }).eq("id", id);
-    const hidden = await anon.rpc("get_listing_contact", { p_listing_id: id });
+    const hidden = await tenant.sb.rpc("get_listing_contact", { p_listing_id: id });
     expect(hidden.error?.message).toMatch(/VOUCH_LISTING_NOT_FOUND/);
     const detail = await anon.rpc("get_listing", { p_id: id });
     expect(detail.data).toEqual([]);

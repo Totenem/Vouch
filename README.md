@@ -53,6 +53,15 @@ The tests read OTP codes from the Mailpit API, so sign-in runs for real with no 
 | `landlord-60s-listing` | 4-step wizard, photos, email OTP, live on the map with the Verified badge |
 | `realtime-slot-update` | `−` / `+` on My Rooms updates "1 of 4 beds open" for tenants |
 | `listing-contact` | detail page, Show contact (Call / Text / Messenger), numbers not readable through the public API, landlord sees view count |
+| `wizard-validation` | every wizard button, disabled states, price/stepper limits, photos 2–4, phone/Messenger checks, Back keeps answers |
+| `auth-otp` | invalid email, wrong code, resend cooldown, change email, sign out/in, magic-link errors, open-redirect guard |
+| `map-and-detail` | filters, empty state, bad URL params, pin select, failed-load retry, back/forward, slots 0/max, hide/show |
+| `trust-safety` | verify-to-reveal, 20/day reveal limit, owner view, report flow, 3 reports auto-hide |
+| `api-security` | RLS and constraints hit directly: anon writes, cross-landlord edits, verified forgery, storage isolation |
+
+Every spec fails on any uncaught browser error ([tests/e2e/fixtures.ts](tests/e2e/fixtures.ts)). `npm run test:e2e:fresh` resets the local DB first (tests add listings).
+
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, typecheck, zone-sync, build and the full E2E suite on every PR and push to `main`; both jobs are required to merge.
 
 ## Commute zones
 
@@ -75,6 +84,7 @@ Every user-facing error carries a `VOUCH-*` code that is also logged to the cons
 - `ROOMS`: My Rooms
 - `DETAIL`: listing detail page
 - `CONTACT`: revealing a landlord's contact
+- `REPORT`: reporting a listing
 - `SEARCH`: map search
 - `MAP`: zone loading
 - `HEALTH`: `/api/health`

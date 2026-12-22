@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { EmailOtpForm } from "@/components/EmailOtpForm";
+import { ReportSheet } from "@/components/ReportSheet";
 import { Chip, ErrorNote, VerifiedBadge, ZoneBadge } from "@/components/ui";
+import { useUser } from "@/lib/useUser";
 import { formatPhone } from "@/lib/contact";
 import { getSupabase, photoUrl } from "@/lib/supabase/client";
 import {
@@ -14,6 +17,7 @@ import {
   describeError,
   destinationById,
   formatCurfew,
+  friendlyDbError,
   parseTraffic,
   peso,
   slotsLabel,
@@ -31,8 +35,13 @@ export default function ListingDetailView() {
 
   const [listing, setListing] = useState<ListingDetail | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [contact, setContact] = useState<Contact | null>(null);
   const [revealing, setRevealing] = useState(false);
+  const [needVerify, setNeedVerify] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  const user = useUser();
 
   useEffect(() => {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
@@ -44,26 +53,52 @@ export default function ListingDetailView() {
       .rpc("get_listing", { p_id: id, p_destination: destination.id, p_traffic: traffic })
       .then(({ data, error }) => {
         if (error) {
-          setError(describeError("VOUCH-DETAIL-001", error));
-          setListing(null);
+          // A failed request is not the same as a missing listing: say so, and offer a retry.
+          setLoadError(describeError("VOUCH-DETAIL-001", error));
           return;
         }
+        setLoadError(null);
         setListing(((data as ListingDetail[]) ?? [])[0] ?? null);
       });
-  }, [id, destination.id, traffic]);
+  }, [id, destination.id, traffic, attempt]);
 
-  async function reveal() {
+  async function reveal(afterVerify = false) {
+    // Tenants verify their email once before seeing landlord numbers (anti-scraping).
+    if (!afterVerify && !user) {
+      setNeedVerify(true);
+      return;
+    }
     setRevealing(true);
     setError(null);
     const { data, error } = await getSupabase().rpc("get_listing_contact", { p_listing_id: id });
     setRevealing(false);
-    if (error) return setError(describeError("VOUCH-CONTACT-001", error));
+    setNeedVerify(false);
+    if (error) return setError(friendlyDbError("VOUCH-CONTACT-001", error));
     const row = ((data as Contact[]) ?? [])[0];
     if (!row) return setError("This landlord hasn't added contact details yet (VOUCH-CONTACT-002)");
     setContact(row);
   }
 
   const backHref = `/map?dest=${destination.id}&traffic=${traffic}&kind=all`;
+
+  if (loadError && listing === undefined) {
+    return (
+      <main className="mx-auto w-full max-w-md px-5 pt-24 text-center" data-testid="detail-load-error">
+        <p className="text-xl font-extrabold">Couldn&apos;t load this listing</p>
+        <p className="mt-1 text-sm text-muted">Check your connection and try again.</p>
+        <ErrorNote message={loadError} />
+        <button
+          onClick={() => {
+            setLoadError(null);
+            setAttempt((a) => a + 1);
+          }}
+          className="tap mt-5 rounded-2xl bg-brand px-6 py-3 font-extrabold text-white"
+        >
+          Try again
+        </button>
+      </main>
+    );
+  }
 
   if (listing === undefined) {
     return <div className="mx-auto mt-0 h-72 w-full max-w-md animate-pulse bg-line" />;
@@ -145,6 +180,16 @@ export default function ListingDetailView() {
           </span>
           {listing.verified && <VerifiedBadge />}
         </div>
+        {listing.is_mine && (
+          <div className="mt-3 rounded-xl bg-sky-50 px-3 py-2.5 text-sm text-sky-900" data-testid="owner-note">
+            This is your listing.{" "}
+            {listing.flagged ? (
+              <strong>It&apos;s hidden while we review reports from tenants.</strong>
+            ) : (
+              "Tenants see it exactly like this."
+            )}
+          </div>
+        )}
 
         <section className="mt-6 rounded-2xl bg-card p-4 shadow-[0_1px_3px_rgb(0_0_0/0.08)]">
           <h2 className="text-sm font-bold text-muted">All-in pricing</h2>
@@ -184,7 +229,17 @@ export default function ListingDetailView() {
             payments.
           </span>
         </div>
+        {!listing.is_mine && (
+          <button
+            onClick={() => setShowReport(true)}
+            data-testid="report-link"
+            className="mt-4 w-full py-2 text-center text-sm font-semibold text-muted underline"
+          >
+            Report this listing
+          </button>
+        )}
       </div>
+      {showReport && <ReportSheet listingId={listing.id} onClose={() => setShowReport(false)} />}
 
       {/* Contact bar */}
       <div className="fixed inset-x-0 bottom-0 z-[600] border-t border-line bg-card/95 px-5 pb-5 pt-3 backdrop-blur">
@@ -226,9 +281,26 @@ export default function ListingDetailView() {
                 )}
               </div>
             </div>
+          ) : listing.is_mine ? (
+            <Link
+              href="/landlord/rooms"
+              className="tap block w-full rounded-2xl border-2 border-line bg-card py-4 text-center font-extrabold"
+            >
+              Manage in My Rooms
+            </Link>
+          ) : needVerify && user === null ? (
+            <div data-testid="verify-to-contact">
+              <p className="mb-3 text-sm">
+                <strong>Verify your email once</strong> to see landlord numbers. It keeps scammers and spammers out.
+              </p>
+              <EmailOtpForm onVerified={() => reveal(true)} submitLabel="Send code" nextPath={`/listing/${listing.id}`} />
+              <button onClick={() => setNeedVerify(false)} className="mt-2 w-full text-sm font-semibold text-muted">
+                Not now
+              </button>
+            </div>
           ) : listing.has_contact ? (
             <button
-              onClick={reveal}
+              onClick={() => reveal()}
               disabled={revealing}
               data-testid="show-contact"
               className="tap w-full rounded-2xl bg-brand py-4 text-[17px] font-extrabold uppercase tracking-wide text-white shadow-[0_4px_0_#16A34A] disabled:opacity-60"

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { createBedspaceListing } from "./helpers";
+import { createBedspaceListing, verifyEmailInline } from "./helpers";
 
 const ANON_KEY = process.env.SUPABASE_ANON_KEY ?? "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH";
 
@@ -34,6 +34,7 @@ test("tenant opens a listing, reveals the landlord's contact, and the landlord s
   await expect(tenant.getByTestId("contact-phone")).toHaveCount(0);
 
   await tenant.getByTestId("show-contact").click();
+  await verifyEmailInline(tenant.getByTestId("verify-to-contact"));
   await expect(tenant.getByTestId("contact-phone")).toHaveText("0917 555 0123");
   await expect(tenant.getByTestId("contact-call")).toHaveAttribute("href", "tel:09175550123");
   await expect(tenant.getByTestId("contact-sms")).toHaveAttribute("href", /^sms:09175550123\?body=/);

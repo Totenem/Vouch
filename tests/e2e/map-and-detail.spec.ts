@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { createBedspaceListing } from "./helpers";
+import { createBedspaceListing, verifyEmailInline } from "./helpers";
 
 test.describe("tenant map & detail: buttons and edge cases", () => {
   test("onboarding back button keeps choices; max budget means no price cap", async ({ page }) => {
@@ -112,11 +112,26 @@ test.describe("tenant map & detail: buttons and edge cases", () => {
     await expect(page).toHaveURL(/dest=uplb&traffic=heavy/);
     await expect(page.getByText(/To UPLB \/ Los Baños · Heavy Traffic/)).toBeVisible();
     await page.getByTestId("show-contact").click();
+    await verifyEmailInline(page.getByTestId("verify-to-contact"));
     await expect(page.getByTestId("contact-call")).toBeVisible();
     await expect(page.getByTestId("contact-messenger")).toHaveCount(0);
 
     await page.getByRole("link", { name: "Back to map" }).click();
     await expect(page).toHaveURL(/\/map\?dest=uplb&traffic=heavy/);
+  });
+
+  test("detail page: a failed load says so and Try again recovers", async ({ page }) => {
+    await page.goto("/map?dest=nuvali&traffic=normal&kind=all&budget=20000");
+    const href = await page.getByTestId("listing-link").first().getAttribute("href");
+    let fail = true;
+    await page.route("**/rpc/get_listing", (route) => (fail ? route.abort() : route.continue()));
+    await page.goto(href!);
+    await expect(page.getByTestId("detail-load-error")).toBeVisible();
+    await expect(page.getByTestId("error-note")).toContainText("VOUCH-DETAIL-001");
+    await expect(page.getByText("This place isn't available anymore")).toHaveCount(0);
+    fail = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByTestId("listing-detail")).toBeVisible();
   });
 
   test("browser back/forward between map and detail keeps the map working (preserved route state)", async ({
@@ -160,6 +175,8 @@ test.describe("tenant map & detail: buttons and edge cases", () => {
     await expect(minus).toBeDisabled();
 
     // persisted (reload), and tenants see it as full
+    await expect(minus).toBeDisabled();
+    await page.waitForLoadState("networkidle");
     await page.reload();
     await expect(room.getByTestId("slot-count")).toHaveText("0");
     const tenant = await (await browser.newContext()).newPage();
@@ -167,23 +184,29 @@ test.describe("tenant map & detail: buttons and edge cases", () => {
     await expect(tenant.getByTestId("slots-label")).toHaveText("0 of 2 beds open");
     await expect(tenant.getByTestId("show-contact")).toHaveText(/full now/);
 
-    // Hide → gone from map + detail
+    // Hide → gone from map + detail (wait for the save itself, not just the optimistic UI)
+    const hidden = page.waitForResponse((r) => r.url().includes("/rest/v1/listings") && r.request().method() === "PATCH");
     await room.getByRole("button", { name: "Hide listing" }).click();
     await expect(room.getByText("Hidden")).toBeVisible();
+    expect((await hidden).ok()).toBe(true);
     await tenant.reload();
     await expect(tenant.getByText("This place isn't available anymore")).toBeVisible();
+    await expect(tenant.getByTestId("detail-load-error")).toHaveCount(0);
     await tenant.goto("/map?dest=nuvali&traffic=normal&kind=all&budget=20000");
     await expect(tenant.getByTestId("results")).toHaveAttribute("data-results", "nuvali-normal");
     await expect(tenant.locator(`[data-listing-id="${id}"]`)).toHaveCount(0);
 
-    // Owner can still open their hidden listing
+    // Owner can still open their hidden listing, and Back shows fresh state (no stale cached data)
     await page.goto(`/listing/${id}`);
     await expect(page.getByTestId("listing-detail")).toBeVisible();
     await page.goBack();
+    await expect(room.getByText("Hidden")).toBeVisible();
 
     // Show again → back on the map
+    const shown = page.waitForResponse((r) => r.url().includes("/rest/v1/listings") && r.request().method() === "PATCH");
     await room.getByRole("button", { name: "Show listing" }).click();
     await expect(room.getByText("Hidden")).toHaveCount(0);
+    expect((await shown).ok()).toBe(true);
     await tenant.reload();
     await expect(tenant.locator(`[data-listing-id="${id}"]`)).toHaveCount(1);
   });

@@ -18,6 +18,7 @@ type Room = {
   available_slots: number;
   verified: boolean;
   is_active: boolean;
+  flagged: boolean;
   photos: string[];
 };
 
@@ -41,7 +42,7 @@ export default function MyRooms() {
     setEmail(auth.user.email ?? null);
     const { data, error } = await sb
       .from("listings")
-      .select("id,title,kind,barangay,price_monthly,total_slots,available_slots,verified,is_active,photos")
+      .select("id,title,kind,barangay,price_monthly,total_slots,available_slots,verified,is_active,flagged,photos")
       .eq("owner_id", auth.user.id)
       .order("created_at", { ascending: false });
     if (error) setError(describeError("VOUCH-ROOMS-001", error));
@@ -63,6 +64,16 @@ export default function MyRooms() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch on mount
     load();
+    // Re-fetch whenever the page is shown again (browser back/forward cache, tab switch),
+    // so counts and hidden/visible state are never stale.
+    const onShow = (e: PageTransitionEvent) => e.persisted && load();
+    const onVisible = () => document.visibilityState === "visible" && load();
+    window.addEventListener("pageshow", onShow);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("pageshow", onShow);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [load]);
 
   async function patch(room: Room, change: Partial<Room>) {
@@ -155,6 +166,11 @@ export default function MyRooms() {
                 <div className="mt-1 flex items-center gap-2">
                   {r.verified && <VerifiedBadge />}
                   {!r.is_active && <span className="text-xs font-bold text-muted">Hidden</span>}
+                  {r.flagged && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800" data-testid="under-review">
+                      Under review
+                    </span>
+                  )}
                 </div>
                 <p className="mt-1 text-xs text-muted" data-testid="contact-views">
                   👀 {views[r.id] ?? 0} {(views[r.id] ?? 0) === 1 ? "tenant" : "tenants"} viewed your number

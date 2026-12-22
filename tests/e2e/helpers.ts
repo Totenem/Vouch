@@ -31,6 +31,17 @@ export async function fetchOtp(email: string): Promise<string> {
   return code!;
 }
 
+/** Completes an on-page EmailOtpForm (email → code from Mailpit → verify). Returns the email used. */
+export async function verifyEmailInline(scope: Page | import("@playwright/test").Locator, tag = "tenant"): Promise<string> {
+  const email = uniqueEmail(tag);
+  await scope.getByLabel("Email address").fill(email);
+  await scope.getByTestId("send-code").click();
+  await expect(scope.getByTestId("spam-note")).toBeVisible();
+  await scope.getByLabel("6-digit code").fill(await fetchOtp(email));
+  await scope.getByTestId("verify-code").click();
+  return email;
+}
+
 export type NewListing = { id: string; email: string };
 
 /** Runs the full 4-step landlord wizard and returns the created listing id. */
