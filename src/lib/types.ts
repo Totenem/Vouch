@@ -39,7 +39,31 @@ export type Listing = {
   zone?: Zone;
 };
 
-export type ListingDetail = Listing & { has_contact: boolean; created_at: string };
+export type ListingDetail = Listing & {
+  has_contact: boolean;
+  created_at: string;
+  is_mine: boolean;
+  flagged: boolean;
+};
+
+export type ReportReason = "reservation_fee" | "fake_photos" | "already_taken" | "wrong_price" | "other";
+export const REPORT_REASON_LABEL: Record<ReportReason, string> = {
+  reservation_fee: "Asked for a reservation fee",
+  fake_photos: "Photos look fake / not this place",
+  already_taken: "Already taken",
+  wrong_price: "Price is different",
+  other: "Something else",
+};
+
+/** Maps Postgres/Supabase errors to friendly text while keeping a traceable code. */
+export function friendlyDbError(code: string, err: { message?: string; code?: string } | null): string {
+  const m = err?.message ?? "";
+  if (m.includes("VOUCH_RATE_LIMITED")) return `${m.replace(/^.*VOUCH_RATE_LIMITED:\s*/, "You've reached today's limit: ")}. Try again tomorrow. (${code})`;
+  if (m.includes("VOUCH_AUTH_REQUIRED")) return `Please verify your email first. (${code})`;
+  if (m.includes("VOUCH_LISTING_NOT_FOUND")) return `This listing isn't available anymore. (${code})`;
+  if (err?.code === "23505") return `You already reported this listing. (${code})`;
+  return describeError(code, err);
+}
 
 export const CALAMBA_CENTER = { lat: 14.2117, lng: 121.1653 };
 

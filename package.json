@@ -12,7 +12,8 @@
     "db:reset": "supabase db reset",
     "zones": "node scripts/generate-zones.mjs",
     "test:e2e": "playwright test",
-    "test:docker": "docker compose --profile test up --build --exit-code-from playwright && docker compose --profile test down"
+    "test:docker": "docker compose --profile test up --build --exit-code-from playwright && docker compose --profile test down",
+    "test:e2e:fresh": "supabase db reset && playwright test"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
