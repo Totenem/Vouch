@@ -14,10 +14,11 @@ export async function signedInClient(tag = "api"): Promise<{ sb: SupabaseClient;
   const email = uniqueEmail(tag);
   const sb = anonClient();
   const sent = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-  if (sent.error) throw sent.error;
+  if (sent.error) throw new Error(`VOUCH-TEST-003 signInWithOtp(${tag}) failed: ${sent.error.message}`, { cause: sent.error });
   const token = await fetchOtp(email);
   const { data, error } = await sb.auth.verifyOtp({ email, token, type: "email" });
-  if (error || !data.user) throw error ?? new Error("no user after verifyOtp");
+  if (error || !data.user)
+    throw new Error(`VOUCH-TEST-004 verifyOtp(${tag}) failed: ${error?.message ?? "no user"}`, { cause: error });
   return { sb, userId: data.user.id, email };
 }
 
@@ -54,4 +55,14 @@ export async function flagListing(id: string): Promise<void> {
     const { error } = await sb.from("listing_reports").insert({ listing_id: id, reason: "reservation_fee" });
     if (error) throw error;
   }
+}
+
+/** Grants admin (app_metadata.role = "admin"), which only the service role can do. Local stack only. */
+export async function makeAdmin(userId: string): Promise<void> {
+  // Set by playwright.config.ts (from `supabase status` locally) or by CI. Never logged.
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) throw new Error("VOUCH-TEST-001: SUPABASE_SERVICE_ROLE_KEY is not set (is the local Supabase stack running?)");
+  const admin = createClient(API_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error } = await admin.auth.admin.updateUserById(userId, { app_metadata: { role: "admin" } });
+  if (error) throw new Error(`VOUCH-TEST-002 makeAdmin failed: ${error.name}: ${error.message}`, { cause: error });
 }

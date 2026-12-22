@@ -61,6 +61,7 @@ The tests read OTP codes from the Mailpit API, so sign-in runs for real with no 
 | `listing-management` | per-bed pricing (wizard, edit, DB validation, budget uses cheapest bed), moving the pin, delete with confirm + photo cleanup, flagged listings can't be deleted |
 | `social-sign-in` | Google/Facebook pop-up (PKCE request, waiting state, cancel), pop-up hand-off back to the page, wizard publishes after pop-up sign-in, provider errors, pop-up-blocked fallback, in-app browser hides Google, emailed link regression |
 | `site-pages` | landing CTAs, safety block, FAQ, footer/support links, Privacy Policy and Terms content, consent links open in a new tab, Open Graph tags + 1200×630 preview image, no sideways scroll |
+| `admin-reports` | admin restores / hides / confirms reported listings, old reports stop counting after restore, owners can't undo a confirmation, non-admins refused in UI + API (incl. self-set user_metadata) |
 | `api-security` | RLS and constraints hit directly: anon writes, cross-landlord edits, verified forgery, storage isolation |
 
 Every spec fails on any uncaught browser error ([tests/e2e/fixtures.ts](tests/e2e/fixtures.ts)). `npm run test:e2e:fresh` resets the local DB first (tests add listings).
@@ -78,6 +79,25 @@ The zones are **heuristic** for now: estimated reach from typical speed and a tr
 - Migrations: `supabase/migrations/`. Seed (local only): `supabase/seed.sql`.
 - **The repo is linked to the hosted Supabase project through GitHub.** Pushing migrations to `main` applies them to the hosted database.
 - Email templates: `supabase/templates/`. Used locally automatically; paste them into the hosted dashboard yourself.
+
+## Admin: reviewing reports
+
+`/admin` lists listings with open reports. Each one shows the reasons, the reporters, and the owner's email and phone. There are three actions:
+
+- **Restore:** dismiss the reports and show the listing again.
+- **Hide now:** take the listing down before it reaches 3 reports.
+- **Confirm problem:** keep it hidden for good. Its owner can't show it again or delete it.
+
+Only open reports count toward the 3-report auto-hide.
+
+To make someone an admin, have them sign in to Vouch once, then run this in the Supabase SQL editor:
+
+```sql
+update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}'
+where email = 'philippinesvouch@gmail.com';
+```
+
+Only SQL or the service role can set `app_metadata`. Users can't grant it to themselves.
 
 ## Google & Facebook sign-in
 
@@ -101,6 +121,7 @@ Every user-facing error carries a `VOUCH-*` code that is also logged to the cons
 - `CONTACT`: revealing a landlord's contact
 - `REPORT`: reporting a listing
 - `EDIT`: editing a listing from My Rooms
+- `ADMIN`: the reports review page
 - `SEARCH`: map search
 - `MAP`: zone loading
 - `HEALTH`: `/api/health`
