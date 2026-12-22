@@ -1,0 +1,7 @@
+[
+  { "id": "nuvali", "label": "Nuvali", "sub": "Santa Rosa / Sta. Rosa–Tagaytay Rd", "lat": 14.2393, "lng": 121.0567, "speedKmh": 28 },
+  { "id": "tagaytay", "label": "Tagaytay", "sub": "via Tagaytay–Calamba Rd", "lat": 14.1105, "lng": 120.96, "speedKmh": 26 },
+  { "id": "manila", "label": "Manila / Alabang", "sub": "via SLEX", "lat": 14.4236, "lng": 121.03, "speedKmh": 40 },
+  { "id": "uplb", "label": "UPLB / Los Baños", "sub": "via National Hwy", "lat": 14.1675, "lng": 121.2433, "speedKmh": 26 },
+  { "id": "canlubang", "label": "Canlubang Industrial Parks", "sub": "CIP / LISP / Carmelray", "lat": 14.212, "lng": 121.082, "speedKmh": 26 }
+]

@@ -1,0 +1,13 @@
+# Secrets must never enter the image (standalone output copies .env files)
+.env
+.env.*
+!.env.example
+
+node_modules
+.next
+.git
+playwright-report
+test-results
+supabase/.temp
+supabase/.branches
+*.log
