@@ -60,6 +60,7 @@ The tests read OTP codes from the Mailpit API, so sign-in runs for real with no 
 | `edit-listing` | edit price/rules/contact/photos, photo min and storage cleanup, slot clamping, unsaved edits discarded, non-owners blocked (UI + API) |
 | `listing-management` | per-bed pricing (wizard, edit, DB validation, budget uses cheapest bed), moving the pin, delete with confirm + photo cleanup, flagged listings can't be deleted |
 | `social-sign-in` | Google/Facebook pop-up (PKCE request, waiting state, cancel), pop-up hand-off back to the page, wizard publishes after pop-up sign-in, provider errors, pop-up-blocked fallback, in-app browser hides Google, emailed link regression |
+| `site-pages` | landing CTAs, safety block, FAQ, footer/support links, Privacy Policy and Terms content, consent links open in a new tab, Open Graph tags + 1200×630 preview image, no sideways scroll |
 | `api-security` | RLS and constraints hit directly: anon writes, cross-landlord edits, verified forgery, storage isolation |
 
 Every spec fails on any uncaught browser error ([tests/e2e/fixtures.ts](tests/e2e/fixtures.ts)). `npm run test:e2e:fresh` resets the local DB first (tests add listings).

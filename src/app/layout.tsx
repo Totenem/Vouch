@@ -7,10 +7,26 @@ const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
 });
 
+const DESCRIPTION =
+  "Find bedspaces, solo rooms and apartments in Calamba, Laguna by travel time to Nuvali, Tagaytay or Manila. All-in prices, live bed availability, no reservation fees.";
+
+// Absolute base for link previews (Facebook, Messenger). Set NEXT_PUBLIC_SITE_URL to the real domain in production.
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "Vouch · Rooms & bedspaces in Calamba by commute time",
-  description:
-    "Find bedspaces, solo rooms and apartments in Calamba, Laguna by real travel time to Nuvali, Tagaytay or Manila. All-in prices, live bed availability, no reservation fees.",
+  description: DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: "Vouch",
+    locale: "en_PH",
+    title: "Vouch · Find a room in Calamba by commute time",
+    description: DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

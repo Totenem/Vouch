@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { enabledProviders, onAuthBroadcast, type SocialProvider } from "@/lib/authBroadcast";
 import { getSupabase } from "@/lib/supabase/client";
@@ -197,6 +198,17 @@ export function EmailOtpForm({
           className="mt-2 w-full rounded-2xl border-2 border-line bg-card px-4 py-3.5 text-[17px] outline-none focus:border-brand"
         />
         <p className="mt-2 text-xs text-muted">We&apos;ll email you a 6-digit code. No password, no fees.</p>
+        <p className="mt-2 text-xs text-muted" data-testid="consent-note">
+          By continuing you agree to the{" "}
+          <Link href="/terms" target="_blank" className="font-semibold underline">
+            Terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" target="_blank" className="font-semibold underline">
+            Privacy Policy
+          </Link>
+          .
+        </p>
         <ErrorNote message={error} />
         <div className="mt-4">
           <PrimaryButton type="submit" disabled={!emailValid || busy} testId="send-code">
