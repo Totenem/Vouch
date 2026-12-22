@@ -198,7 +198,7 @@ export function VerifiedBadge() {
 export function ErrorNote({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+    <p role="alert" data-testid="error-note" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
       {message}
     </p>
   );

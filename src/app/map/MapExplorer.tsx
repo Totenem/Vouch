@@ -14,6 +14,8 @@ import {
   ZONE_META,
   describeError,
   destinationById,
+  parseLookingFor,
+  parseTraffic,
   peso,
   type Listing,
   type LookingFor,
@@ -28,13 +30,15 @@ export default function MapExplorer() {
   const params = useSearchParams();
 
   const destId = params.get("dest") ?? DEFAULT_PREFS.destination;
-  const traffic = (params.get("traffic") as Traffic) ?? DEFAULT_PREFS.traffic;
-  const kind = (params.get("kind") as KindFilter) ?? "all";
-  const budget = Number(params.get("budget") ?? BUDGET_MAX);
+  const traffic = parseTraffic(params.get("traffic"));
+  const kind: KindFilter = parseLookingFor(params.get("kind"));
+  const rawBudget = Number(params.get("budget"));
+  const budget = Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : BUDGET_MAX;
   const destination = destinationById(destId);
 
   const [listings, setListings] = useState<Listing[] | null>(null);
   const [resultsKey, setResultsKey] = useState("");
+  const [queryKey, setQueryKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -63,6 +67,7 @@ export default function MapExplorer() {
         const rows = (data ?? []) as Listing[];
         setListings(kind === "unit" ? rows.filter((l) => l.kind !== "bedspace") : rows);
         setResultsKey(`${destination.id}-${traffic}`);
+        setQueryKey(`${destination.id}|${traffic}|${kind}|${budget}`);
       });
     return () => {
       cancelled = true;
@@ -147,7 +152,7 @@ export default function MapExplorer() {
       </div>
 
       {/* Results */}
-      <div className="flex-1 overflow-y-auto px-4 pb-6 pt-3" data-testid="results" data-results={resultsKey}>
+      <div className="flex-1 overflow-y-auto px-4 pb-6 pt-3" data-testid="results" data-results={resultsKey} data-query={queryKey}>
         <div className="mb-3 flex items-baseline justify-between gap-2">
           <p className="text-sm text-muted">
             <strong className="text-ink">{listings?.length ?? "…"}</strong> places · to{" "}

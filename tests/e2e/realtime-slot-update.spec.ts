@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createBedspaceListing } from "./helpers";
 
 test("landlord taps − and tenants see 1 of 4 beds open after reload", async ({ page, browser }) => {

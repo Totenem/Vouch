@@ -14,6 +14,7 @@ import {
   describeError,
   destinationById,
   formatCurfew,
+  parseTraffic,
   peso,
   slotsLabel,
   type ListingDetail,
@@ -26,7 +27,7 @@ export default function ListingDetailView() {
   const { id } = useParams<{ id: string }>();
   const params = useSearchParams();
   const destination = destinationById(params.get("dest") ?? "nuvali");
-  const traffic = (params.get("traffic") as Traffic) ?? "normal";
+  const traffic: Traffic = parseTraffic(params.get("traffic"));
 
   const [listing, setListing] = useState<ListingDetail | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +35,11 @@ export default function ListingDetailView() {
   const [revealing, setRevealing] = useState(false);
 
   useEffect(() => {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- malformed URL, nothing to fetch
+      setListing(null);
+      return;
+    }
     getSupabase()
       .rpc("get_listing", { p_id: id, p_destination: destination.id, p_traffic: traffic })
       .then(({ data, error }) => {

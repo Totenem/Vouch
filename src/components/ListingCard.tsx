@@ -28,6 +28,7 @@ export function ListingCard({
     <article
       data-testid="listing-card"
       data-listing-id={listing.id}
+      data-selected={selected ? "true" : undefined}
       className={`tap relative overflow-hidden rounded-2xl border-2 bg-card ${
         selected ? "border-ink" : "border-transparent shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
       } ${full ? "opacity-70" : ""}`}

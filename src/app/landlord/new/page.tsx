@@ -61,25 +61,27 @@ function nearestBarangay(lat: number, lng: number): string {
   return best.name;
 }
 
+const INITIAL_DRAFT: Draft = {
+  lat: CALAMBA_CENTER.lat,
+  lng: CALAMBA_CENTER.lng,
+  barangay: null,
+  kind: null,
+  total: 4,
+  available: 2,
+  price: "",
+  utilities: "water_included",
+  amenities: [],
+  curfew: null,
+  gender: "any",
+  moveIn: MOVE_IN_CHOICES[0],
+  phone: "",
+  messenger: "",
+};
+
 export default function LandlordWizard() {
   const router = useRouter();
   const [step, setStep] = useState(1);
-  const [d, setD] = useState<Draft>({
-    lat: CALAMBA_CENTER.lat,
-    lng: CALAMBA_CENTER.lng,
-    barangay: null,
-    kind: null,
-    total: 4,
-    available: 2,
-    price: "",
-    utilities: "water_included",
-    amenities: [],
-    curfew: null,
-    gender: "any",
-    moveIn: MOVE_IN_CHOICES[0],
-    phone: "",
-    messenger: "",
-  });
+  const [d, setD] = useState<Draft>(INITIAL_DRAFT);
   const set = (p: Partial<Draft>) => setD((cur) => ({ ...cur, ...p }));
   const [photos, setPhotos] = useState<{ file: File; preview: string }[]>([]);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -142,6 +144,12 @@ export default function LandlordWizard() {
         const { error: photoErr } = await sb.from("listings").update({ photos: paths }).eq("id", listingId);
         if (photoErr) throw Object.assign(photoErr, { vouchCode: "VOUCH-LST-003" });
       }
+      // Next.js keeps this route's state alive after navigating away, so start fresh for the next listing.
+      photos.forEach((p) => URL.revokeObjectURL(p.preview));
+      setPhotos([]);
+      setD(INITIAL_DRAFT);
+      setStep(1);
+      setPublishing(false);
       router.push(`/landlord/rooms?new=${listingId}`);
     } catch (err) {
       const code = (err as { vouchCode?: string }).vouchCode ?? "VOUCH-LST-000";

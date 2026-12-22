@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChoiceCard, Pill, PrimaryButton, WizardShell } from "@/components/ui";
 import { BUDGET_MAX, BUDGET_MIN, DEFAULT_PREFS, prefsToQuery, savePrefs, type TenantPrefs } from "@/lib/prefs";
 import { DESTINATIONS, TRAFFIC_LABEL, peso, type Traffic } from "@/lib/types";
@@ -20,7 +20,29 @@ export default function TenantOnboarding() {
   const [prefs, setPrefs] = useState<TenantPrefs>({ ...DEFAULT_PREFS, destination: "" });
   const set = (p: Partial<TenantPrefs>) => setPrefs((cur) => ({ ...cur, ...p }));
 
-  const back = step === 1 ? () => router.push("/") : () => setStep((s) => s - 1);
+  // Auto-advance after a short pause (micro-feedback). Back must cancel it, or a fast
+  // "tap then back" would bounce the user forward again.
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelAdvance = () => {
+    if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    advanceTimer.current = null;
+  };
+  const advanceTo = (n: number) => {
+    cancelAdvance();
+    advanceTimer.current = setTimeout(() => setStep(n), 180);
+  };
+  useEffect(() => cancelAdvance, []);
+
+  const back =
+    step === 1
+      ? () => {
+          cancelAdvance();
+          router.push("/");
+        }
+      : () => {
+          cancelAdvance();
+          setStep((s) => s - 1);
+        };
 
   if (step === 1) {
     return (
@@ -36,7 +58,7 @@ export default function TenantOnboarding() {
               selected={prefs.destination === d.id}
               onClick={() => {
                 set({ destination: d.id });
-                setTimeout(() => setStep(2), 180); // tiny pause = micro-feedback
+                advanceTo(2);
               }}
             />
           ))}
@@ -57,7 +79,7 @@ export default function TenantOnboarding() {
             selected={prefs.lookingFor === "bedspace"}
             onClick={() => {
               set({ lookingFor: "bedspace" });
-              setTimeout(() => setStep(3), 180);
+              advanceTo(3);
             }}
           />
           <ChoiceCard
@@ -68,7 +90,7 @@ export default function TenantOnboarding() {
             selected={prefs.lookingFor === "unit"}
             onClick={() => {
               set({ lookingFor: "unit" });
-              setTimeout(() => setStep(3), 180);
+              advanceTo(3);
             }}
           />
         </div>
