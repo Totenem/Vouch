@@ -25,6 +25,7 @@ type Room = {
 export default function MyRooms() {
   const params = useSearchParams();
   const newId = params.get("new");
+  const savedId = params.get("saved");
   const [state, setState] = useState<"loading" | "signed-out" | "ready">("loading");
   const [email, setEmail] = useState<string | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -131,6 +132,12 @@ export default function MyRooms() {
         </div>
       )}
 
+      {savedId && !newId && (
+        <div className="pop-in mt-6 rounded-2xl bg-brand-soft p-4 font-bold text-brand-dark" data-testid="saved-banner">
+          ✓ Changes saved. Tenants see them right away.
+        </div>
+      )}
+
       <h1 className="mt-6 text-[26px] font-extrabold tracking-tight">My Rooms</h1>
       <p className="text-sm text-muted">{email}</p>
       <ErrorNote message={error} />
@@ -208,9 +215,14 @@ export default function MyRooms() {
             </div>
 
             <div className="mt-3 flex justify-between text-sm">
-              <Link href={`/listing/${r.id}`} className="font-bold text-brand-dark">
-                View listing
-              </Link>
+              <div className="flex gap-4">
+                <Link href={`/listing/${r.id}`} className="font-bold text-brand-dark">
+                  View listing
+                </Link>
+                <Link href={`/landlord/rooms/${r.id}/edit`} className="font-bold text-brand-dark" data-testid="edit-listing">
+                  Edit
+                </Link>
+              </div>
               <button className="font-semibold text-muted" onClick={() => patch(r, { is_active: !r.is_active })}>
                 {r.is_active ? "Hide listing" : "Show listing"}
               </button>
