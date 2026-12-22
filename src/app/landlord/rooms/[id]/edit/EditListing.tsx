@@ -6,19 +6,33 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EmailOtpForm } from "@/components/EmailOtpForm";
 import {
   ContactFields,
+  LocationField,
   MIN_PHOTOS,
   PhotoGrid,
-  PriceInput,
+  PricingFields,
   RulesFields,
-  priceIsValid,
+  fromBedPrices,
+  headlinePrice,
+  pricingProblem,
+  toBedPrices,
+  type BedPriceRow,
   type Rules,
+  type Spot,
 } from "@/components/ListingFields";
 import { Stepper } from "@/components/Stepper";
 import { ErrorNote, PrimaryButton } from "@/components/ui";
 import { normalizeMessenger, normalizePhone } from "@/lib/contact";
 import { resizeImage } from "@/lib/images";
 import { getSupabase, photoUrl } from "@/lib/supabase/client";
-import { KIND_LABEL, describeError, type GenderRule, type ListingKind, type Utilities } from "@/lib/types";
+import {
+  KIND_LABEL,
+  describeError,
+  nearestBarangay,
+  type BedPrice,
+  type GenderRule,
+  type ListingKind,
+  type Utilities,
+} from "@/lib/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,13 +40,26 @@ type Photo = { saved: string } | { file: File; preview: string };
 
 type Form = Rules & {
   price: string;
+  bedPrices: BedPriceRow[];
+  spot: Spot;
   total: number;
   available: number;
   phone: string;
   messenger: string;
 };
 
-type Loaded = { title: string; kind: ListingKind; photos: string[] };
+type Loaded = {
+  title: string;
+  kind: ListingKind;
+  photos: string[];
+  flagged: boolean;
+  barangay: string | null;
+  lat: number;
+  lng: number;
+};
+
+const sameSpot = (a: Spot, b: { lat: number; lng: number }) =>
+  Math.abs(a.lat - b.lat) < 1e-7 && Math.abs(a.lng - b.lng) < 1e-7;
 
 export default function EditListing() {
   const { id } = useParams<{ id: string }>();
@@ -44,6 +71,9 @@ export default function EditListing() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [movingPin, setMovingPin] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const set = (p: Partial<Form>) => {
     setF((cur) => (cur ? { ...cur, ...p } : cur));
@@ -62,24 +92,41 @@ export default function EditListing() {
     const { data: auth } = await sb.auth.getUser();
     if (stale()) return;
     if (!auth.user) return setState("signed-out");
-    const [{ data: row, error: rowErr }, { data: contact, error: contactErr }] = await Promise.all([
+    const [{ data: row, error: rowErr }, { data: contact, error: contactErr }, { data: geo, error: geoErr }] = await Promise.all([
       sb
         .from("listings")
-        .select("title,kind,price_monthly,utilities,amenities,curfew_time,gender_only,move_in_terms,total_slots,available_slots,photos")
+        .select(
+          "title,kind,barangay,price_monthly,bed_prices,utilities,amenities,curfew_time,gender_only,move_in_terms,total_slots,available_slots,photos,flagged",
+        )
         .eq("id", id)
         .eq("owner_id", auth.user.id)
         .maybeSingle(),
       sb.from("listing_contacts").select("phone,messenger").eq("listing_id", id).maybeSingle(),
+      // lat/lng come from the RPC: the table stores a PostGIS point.
+      sb.rpc("get_listing", { p_id: id }),
     ]);
     if (stale()) return;
-    if (rowErr || contactErr) {
-      setError(describeError("VOUCH-EDIT-001", rowErr ?? contactErr));
+    if (rowErr || contactErr || geoErr) {
+      setError(describeError("VOUCH-EDIT-001", rowErr ?? contactErr ?? geoErr));
       return setState("load-error");
     }
-    if (!row) return setState("missing");
-    setListing({ title: row.title, kind: row.kind, photos: row.photos });
+    const point = ((geo as { lat: number; lng: number }[] | null) ?? [])[0];
+    if (!row || !point) return setState("missing");
+    setListing({
+      title: row.title,
+      kind: row.kind,
+      photos: row.photos,
+      flagged: row.flagged,
+      barangay: row.barangay,
+      lat: point.lat,
+      lng: point.lng,
+    });
+    setMovingPin(false);
+    setConfirmDelete(false);
     setF({
       price: String(row.price_monthly),
+      bedPrices: fromBedPrices(row.bed_prices as BedPrice[]),
+      spot: { lat: point.lat, lng: point.lng, barangay: row.barangay },
       utilities: row.utilities as Utilities,
       amenities: row.amenities,
       curfew: row.curfew_time ? String(row.curfew_time).slice(0, 5) : null,
@@ -145,15 +192,13 @@ export default function EditListing() {
 
   const phone = normalizePhone(f.phone);
   const messenger = normalizeMessenger(f.messenger);
-  const problem = !priceIsValid(f.price)
-    ? "Enter a monthly rent from ₱500 to ₱200,000"
-    : photos.length < MIN_PHOTOS
+  const problem = pricingProblem(f.price, f.bedPrices) ?? (photos.length < MIN_PHOTOS
       ? `Keep at least ${MIN_PHOTOS} photos`
       : !phone
         ? "Add a valid mobile number"
         : messenger === null
           ? "Fix the Messenger username"
-          : null;
+          : null);
   const unitLabel = listing.kind === "bedspace" ? "beds" : "units";
 
   async function save() {
@@ -180,10 +225,24 @@ export default function EditListing() {
         paths.push(path);
       }
 
+      // Moving the pin updates the point, the barangay and (if it was auto-named) the title.
+      const moved = !sameSpot(f.spot, listing);
+      const barangay = f.spot.barangay ?? nearestBarangay(f.spot.lat, f.spot.lng);
+      const autoTitle = listing.title === `${KIND_LABEL[listing.kind]} in ${listing.barangay}`;
+      const place = moved
+        ? {
+            location: `SRID=4326;POINT(${f.spot.lng} ${f.spot.lat})`,
+            barangay,
+            ...(autoTitle ? { title: `${KIND_LABEL[listing.kind]} in ${barangay}` } : {}),
+          }
+        : {};
+
       const { data: updated, error: updErr } = await sb
         .from("listings")
         .update({
-          price_monthly: Number(f.price),
+          ...place,
+          price_monthly: headlinePrice(f.price, f.bedPrices),
+          bed_prices: listing.kind === "bedspace" ? toBedPrices(f.bedPrices) : [],
           utilities: f.utilities,
           amenities: f.amenities,
           curfew_time: f.curfew,
@@ -231,6 +290,41 @@ export default function EditListing() {
     }
   }
 
+  async function deleteListing() {
+    if (!listing) return;
+    setDeleting(true);
+    setError(null);
+    const sb = getSupabase();
+    const { data: auth } = await sb.auth.getUser();
+    if (!auth.user) {
+      setDeleting(false);
+      return setError(describeError("VOUCH-EDIT-002", new Error("Your session ended. Sign in again.")));
+    }
+    const { data: gone, error: delErr } = await sb.from("listings").delete().eq("id", id).select("id");
+    if (delErr || !gone?.length) {
+      setDeleting(false);
+      setConfirmDelete(false);
+      // RLS refuses (0 rows) when the listing is under review, or isn't ours.
+      return setError(
+        delErr
+          ? describeError("VOUCH-EDIT-010", delErr)
+          : `This listing couldn't be deleted${listing.flagged ? " while it's under review" : ""}. Email philippinesvouch@gmail.com if you need help. (VOUCH-EDIT-011)`,
+      );
+    }
+    // Listing is gone; now clear its photo folder (best effort, logged if anything is left).
+    const folder = `${auth.user.id}/${id}`;
+    const { data: files, error: listErr } = await sb.storage.from("listing-photos").list(folder);
+    const paths = [...new Set([...listing.photos, ...(files ?? []).map((f) => `${folder}/${f.name}`)])];
+    if (paths.length) {
+      const { data: removed, error: rmErr } = await sb.storage.from("listing-photos").remove(paths);
+      if (listErr || rmErr || (removed?.length ?? 0) < paths.length)
+        console.error("[VOUCH-EDIT-012] photos left after delete", { paths, removed, listErr, rmErr });
+    }
+    photos.forEach((p) => "preview" in p && URL.revokeObjectURL(p.preview));
+    setDeleting(false);
+    router.push("/landlord/rooms?deleted=1");
+  }
+
   return (
     <main className="mx-auto w-full max-w-md px-5 pb-32 pt-6">
       {header}
@@ -240,7 +334,24 @@ export default function EditListing() {
       </p>
 
       <section className="mt-6">
-        <PriceInput value={f.price} onChange={(price) => set({ price })} perBed={listing.kind === "bedspace"} />
+        <p className="text-sm font-bold">Location</p>
+        <div className="mt-2 flex items-center justify-between rounded-2xl bg-card p-3 shadow-[0_1px_3px_rgb(0_0_0/0.08)]">
+          <span className="font-semibold" data-testid="location-label">
+            📍 {f.spot.barangay ?? nearestBarangay(f.spot.lat, f.spot.lng)}, Calamba
+          </span>
+          <button type="button" className="text-sm font-bold text-brand-dark" data-testid="move-pin" onClick={() => setMovingPin((m) => !m)}>
+            {movingPin ? "Done" : "Move pin"}
+          </button>
+        </div>
+        {movingPin && (
+          <div className="mt-3">
+            <LocationField value={f.spot} onChange={(spot) => set({ spot })} heightClass="h-64" />
+          </div>
+        )}
+      </section>
+
+      <section className="mt-6">
+        <PricingFields price={f.price} rows={f.bedPrices} bedspace={listing.kind === "bedspace"} onChange={set} />
       </section>
 
       <section className="mt-6 flex flex-col gap-3">
@@ -281,6 +392,47 @@ export default function EditListing() {
 
       <section className="mt-8">
         <ContactFields phone={f.phone} messenger={f.messenger} onChange={set} />
+      </section>
+
+      <section className="mt-10 border-t border-line pt-6" data-testid="delete-section">
+        {listing.flagged ? (
+          <p className="text-sm text-muted">
+            Listings under review can&apos;t be deleted. Questions? Email{" "}
+            <a className="font-bold" href="mailto:philippinesvouch@gmail.com">
+              philippinesvouch@gmail.com
+            </a>
+            .
+          </p>
+        ) : confirmDelete ? (
+          <div className="rounded-2xl bg-red-50 p-4" data-testid="confirm-delete">
+            <p className="font-bold text-red-800">Delete this listing for good?</p>
+            <p className="mt-1 text-sm text-red-800">Photos, contact details and view counts are removed. This can&apos;t be undone.</p>
+            <div className="mt-3 flex gap-3">
+              <button
+                type="button"
+                className="tap flex-1 rounded-2xl bg-red-600 py-3 font-bold text-white disabled:opacity-50"
+                data-testid="delete-confirm"
+                disabled={deleting}
+                onClick={deleteListing}
+              >
+                {deleting ? "Deleting…" : "Delete"}
+              </button>
+              <button
+                type="button"
+                className="tap flex-1 rounded-2xl bg-card py-3 font-bold"
+                data-testid="delete-cancel"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(false)}
+              >
+                Keep it
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="text-sm font-bold text-red-600" data-testid="delete-listing" onClick={() => setConfirmDelete(true)}>
+            Delete listing
+          </button>
+        )}
       </section>
 
       <div className="fixed inset-x-0 bottom-0 border-t border-line bg-surface/95 px-5 pb-6 pt-3 backdrop-blur">

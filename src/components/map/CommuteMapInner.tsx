@@ -25,7 +25,7 @@ function pinIcon(l: Listing, selected: boolean) {
   const color = l.available_slots === 0 ? "#9CA3AF" : ZONE_META[l.zone ?? "red"].color;
   return L.divIcon({
     className: `vouch-pin${selected ? " is-selected" : ""}`,
-    html: `<span style="background:${color}">${priceShort(l.price_monthly)}</span>`,
+    html: `<span style="background:${color}">${priceShort(l.price_monthly)}${l.bed_prices?.length ? "+" : ""}</span>`,
     iconSize: [0, 0],
   });
 }

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { EmailOtpForm } from "@/components/EmailOtpForm";
 import { ErrorNote, VerifiedBadge } from "@/components/ui";
 import { getSupabase, photoUrl } from "@/lib/supabase/client";
-import { KIND_LABEL, describeError, peso, slotsLabel, type ListingKind } from "@/lib/types";
+import { KIND_LABEL, describeError, priceFrom, slotsLabel, type BedPrice, type ListingKind } from "@/lib/types";
 
 type Room = {
   id: string;
@@ -14,6 +14,7 @@ type Room = {
   kind: ListingKind;
   barangay: string | null;
   price_monthly: number;
+  bed_prices: BedPrice[];
   total_slots: number;
   available_slots: number;
   verified: boolean;
@@ -26,6 +27,7 @@ export default function MyRooms() {
   const params = useSearchParams();
   const newId = params.get("new");
   const savedId = params.get("saved");
+  const deleted = params.get("deleted") === "1";
   const [state, setState] = useState<"loading" | "signed-out" | "ready">("loading");
   const [email, setEmail] = useState<string | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -43,7 +45,7 @@ export default function MyRooms() {
     setEmail(auth.user.email ?? null);
     const { data, error } = await sb
       .from("listings")
-      .select("id,title,kind,barangay,price_monthly,total_slots,available_slots,verified,is_active,flagged,photos")
+      .select("id,title,kind,barangay,price_monthly,bed_prices,total_slots,available_slots,verified,is_active,flagged,photos")
       .eq("owner_id", auth.user.id)
       .order("created_at", { ascending: false });
     if (error) setError(describeError("VOUCH-ROOMS-001", error));
@@ -138,6 +140,12 @@ export default function MyRooms() {
         </div>
       )}
 
+      {deleted && (
+        <div className="pop-in mt-6 rounded-2xl bg-card p-4 font-bold" data-testid="deleted-banner">
+          Listing deleted.
+        </div>
+      )}
+
       <h1 className="mt-6 text-[26px] font-extrabold tracking-tight">My Rooms</h1>
       <p className="text-sm text-muted">{email}</p>
       <ErrorNote message={error} />
@@ -168,7 +176,7 @@ export default function MyRooms() {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-bold">{r.title}</p>
                 <p className="text-xs text-muted">
-                  {KIND_LABEL[r.kind]} · {peso(r.price_monthly)}/mo
+                  {KIND_LABEL[r.kind]} · {priceFrom(r)}/mo
                 </p>
                 <div className="mt-1 flex items-center gap-2">
                   {r.verified && <VerifiedBadge />}

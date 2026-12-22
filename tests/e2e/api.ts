@@ -46,3 +46,12 @@ export async function apiCreateListing(
   if (error) throw error;
   return data as string;
 }
+
+/** Three different signed-in tenants report the listing, which auto-flags it. */
+export async function flagListing(id: string): Promise<void> {
+  for (const tag of ["flag-r1", "flag-r2", "flag-r3"]) {
+    const { sb } = await signedInClient(tag);
+    const { error } = await sb.from("listing_reports").insert({ listing_id: id, reason: "reservation_fee" });
+    if (error) throw error;
+  }
+}

@@ -20,6 +20,7 @@ import {
   friendlyDbError,
   parseTraffic,
   peso,
+  priceFrom,
   slotsLabel,
   type ListingDetail,
   type Traffic,
@@ -156,7 +157,7 @@ export default function ListingDetailView() {
       <div className="px-5 pt-5">
         <div className="flex items-start justify-between gap-3">
           <p className="text-3xl font-extrabold tracking-tight">
-            {peso(listing.price_monthly)}
+            {priceFrom(listing)}
             <span className="text-base font-semibold text-muted">/mo{listing.kind === "bedspace" ? " per bed" : ""}</span>
           </p>
           {listing.zone && <ZoneBadge zone={listing.zone} />}
@@ -197,10 +198,19 @@ export default function ListingDetailView() {
         <section className="mt-6 rounded-2xl bg-card p-4 shadow-[0_1px_3px_rgb(0_0_0/0.08)]">
           <h2 className="text-sm font-bold text-muted">All-in pricing</h2>
           <dl className="mt-2 space-y-1.5 text-[15px]">
-            <div className="flex justify-between">
-              <dt>Monthly rent</dt>
-              <dd className="font-bold">{peso(listing.price_monthly)}</dd>
-            </div>
+            {listing.bed_prices?.length ? (
+              listing.bed_prices.map((b) => (
+                <div key={b.label} className="flex justify-between" data-testid="bed-price">
+                  <dt>{b.label}</dt>
+                  <dd className="font-bold">{peso(b.price)}</dd>
+                </div>
+              ))
+            ) : (
+              <div className="flex justify-between">
+                <dt>Monthly rent</dt>
+                <dd className="font-bold">{peso(listing.price_monthly)}</dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt>Utilities</dt>
               <dd className="font-bold">{UTILITIES_LABEL[listing.utilities]}</dd>
