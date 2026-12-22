@@ -1,1 +1,78 @@
 # Vouch
+
+Map-first rental and bedspace marketplace for Calamba, Laguna. Find rooms by commute time to Nuvali, Tagaytay, Manila / Alabang, UPLB or Canlubang. All-in prices, per-bed availability, email-verified landlords, no reservation fees.
+
+Product plan: [vouch_product_engineering_build_plan.md](vouch_product_engineering_build_plan.md)
+
+## Stack
+
+- **App:** Next.js 16 (App Router, Cache Components) + TypeScript + Tailwind 4, mobile-first
+- **Backend:** Supabase: Postgres 17 + PostGIS, Auth (6-digit email OTP / magic link), Storage (`listing-photos`)
+- **Map:** Leaflet + OpenStreetMap, with precomputed GeoJSON commute zones in `public/zones/`
+- **Tests:** Playwright, on the host or in Docker
+
+## Run locally
+
+Needs Node 24 and Docker running.
+
+```bash
+npm install
+npm run db:start        # local Supabase: Postgres+PostGIS, Auth, Storage, Mailpit (first run pulls images)
+npm run dev             # http://localhost:3000
+```
+
+`.env.development.local` (gitignored) points `npm run dev` at the local stack. Create it once:
+
+```bash
+NEXT_PUBLIC_SUPABASE_PROXY=1
+SUPABASE_INTERNAL_URL=http://127.0.0.1:54321
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<PUBLISHABLE_KEY from `npx supabase status`>
+```
+
+| Local URL | What |
+| :--- | :--- |
+| http://localhost:3000 | App |
+| http://127.0.0.1:54323 | Supabase Studio (tables, auth users, storage) |
+| http://127.0.0.1:54324 | Mailpit: every OTP email sent locally |
+
+`npm run db:reset` re-applies migrations and seeds 18 sample Calamba listings.
+
+## Tests
+
+```bash
+npm run test:e2e        # Playwright on the host, against `npm run dev`
+npm run test:docker     # production build + Playwright, both in Docker
+```
+
+The tests read OTP codes from the Mailpit API, so sign-in runs for real with no mocking.
+
+| Spec | Covers |
+| :--- | :--- |
+| `tenant-onboarding` | 3-screen tenant flow, progress bar, map with green/orange/red zone layers |
+| `commute-traffic-filter` | destination + traffic switches swap polygons and listing zone badges |
+| `landlord-60s-listing` | 4-step wizard, photos, email OTP, live on the map with the Verified badge |
+| `realtime-slot-update` | `−` / `+` on My Rooms updates "1 of 4 beds open" for tenants |
+
+## Commute zones
+
+`npm run zones` regenerates `public/zones/*.geojson` and `supabase/migrations/20261222000002_commute_zones.sql` from [src/data/destinations.json](src/data/destinations.json). The map and the database read the same polygons.
+
+The zones are **heuristic** for now: estimated reach from typical speed and a traffic factor (normal 1.0, traffic 0.65, heavy 0.35), stretched along the SLEX corridor. To swap in real isochrones (for example openrouteservice), keep the file names and zone keys and nothing else needs to change.
+
+## Database & deploys
+
+- Migrations: `supabase/migrations/`. Seed (local only): `supabase/seed.sql`.
+- **The repo is linked to the hosted Supabase project through GitHub.** Pushing migrations to `main` applies them to the hosted database.
+- Email templates: `supabase/templates/`. Used locally automatically; paste them into the hosted dashboard yourself.
+
+## Error codes
+
+Every user-facing error carries a `VOUCH-*` code that is also logged to the console (`[VOUCH-…]`):
+
+- `AUTH`: OTP send and verify
+- `LST`: publishing a listing
+- `ROOMS`: My Rooms
+- `SEARCH`: map search
+- `MAP`: zone loading
+- `HEALTH`: `/api/health`
+- `CFG`: missing environment variables

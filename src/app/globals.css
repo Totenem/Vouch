@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-jakarta), Inter, ui-sans-serif, system-ui, sans-serif;
+
+  --color-surface: #f9fafb;
+  --color-card: #ffffff;
+  --color-ink: #111827;
+  --color-muted: #6b7280;
+  --color-line: #e5e7eb;
+
+  --color-brand: #22c55e;
+  --color-brand-dark: #16a34a;
+  --color-brand-soft: #dcfce7;
+
+  --color-zone-green: #22c55e;
+  --color-zone-orange: #f97316;
+  --color-zone-red: #ef4444;
+}
+
+html,
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Instant micro-feedback on every tappable card/button */
+.tap {
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+.tap:active {
+  transform: scale(0.97);
+}
+
+@keyframes pop-in {
+  0% { transform: scale(0.9); opacity: 0; }
+  60% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.pop-in {
+  animation: pop-in 260ms ease-out;
+}
+
+/* Leaflet price pins */
+.vouch-pin {
+  background: transparent;
+  border: none;
+}
+.vouch-pin > span {
+  display: inline-block;
+  transform: translate(-50%, -100%);
+  white-space: nowrap;
+  font: 700 12px/1 var(--font-jakarta), system-ui, sans-serif;
+  color: #fff;
+  padding: 6px 8px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+}
+.vouch-pin.is-selected > span {
+  outline: 3px solid #111827;
+}
+.leaflet-container {
+  font-family: var(--font-jakarta), system-ui, sans-serif;
+}

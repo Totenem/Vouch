@@ -1,0 +1,21 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# deps / build
+node_modules/
+.next/
+out/
+dist/
+
+# runtime / test output
+uploads/
+playwright-report/
+test-results/
+*.log
+.DS_Store
+
+# typescript / next generated
+*.tsbuildinfo
+next-env.d.ts

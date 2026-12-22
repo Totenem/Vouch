@@ -1,0 +1,94 @@
+import { expect, type Page } from "@playwright/test";
+
+const MAILPIT_API = process.env.MAILPIT_API ?? "http://127.0.0.1:54324/api/v1";
+
+// 1×1 PNG, enough for the photo step (the app re-encodes it as JPEG).
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+export const uniqueEmail = (tag: string) =>
+  `${tag}+${Date.now()}-${Math.random().toString(36).slice(2, 7)}@vouch.test`;
+
+/** Polls the Mailpit inbox (local Supabase) for the newest OTP sent to `email`. */
+export async function fetchOtp(email: string): Promise<string> {
+  let code: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const res = await fetch(`${MAILPIT_API}/search?query=${encodeURIComponent(`to:"${email}"`)}&limit=1`);
+        if (!res.ok) return undefined;
+        const { messages } = (await res.json()) as { messages: { ID: string }[] };
+        if (!messages?.length) return undefined;
+        const msg = await (await fetch(`${MAILPIT_API}/message/${messages[0].ID}`)).json();
+        code = /code is (\d{6})/.exec(`${msg.Text ?? ""} ${msg.HTML ?? ""}`)?.[1];
+        return code;
+      },
+      { message: `OTP email for ${email} never arrived in Mailpit (${MAILPIT_API})`, timeout: 20_000 },
+    )
+    .toMatch(/^\d{6}$/);
+  return code!;
+}
+
+export type NewListing = { id: string; email: string };
+
+/** Runs the full 4-step landlord wizard and returns the created listing id. */
+export async function createBedspaceListing(
+  page: Page,
+  opts: { barangay?: string; total?: number; available?: number; price?: string } = {},
+): Promise<NewListing> {
+  const { barangay = "Canlubang", total = 4, available = 2, price = "2800" } = opts;
+  const email = uniqueEmail("landlord");
+
+  await page.goto("/landlord/new");
+  await expect(page.getByTestId("progress")).toHaveAttribute("data-step", "1");
+
+  // 1 — pin
+  await page.getByRole("button", { name: barangay, exact: true }).click();
+  await page.getByTestId("next").click();
+
+  // 2 — kind + slots
+  await expect(page.getByTestId("progress")).toHaveAttribute("data-step", "2");
+  await page.getByTestId("listing-kind-bedspace").click();
+  await setStepper(page, "total-slots", total);
+  await setStepper(page, "available-slots", available);
+  await page.getByTestId("next").click();
+
+  // 3 — price + rules
+  await expect(page.getByTestId("progress")).toHaveAttribute("data-step", "3");
+  await page.getByLabel(/Monthly rent/).fill(price);
+  await page.getByRole("button", { name: "WiFi", exact: true }).click();
+  await page.getByRole("button", { name: "Allowed Magluto", exact: true }).click();
+  await page.getByTestId("next").click();
+
+  // 4 — photos + email OTP
+  await expect(page.getByTestId("progress")).toHaveAttribute("data-step", "4");
+  await page.getByTestId("photo-input").setInputFiles([
+    { name: "room-1.png", mimeType: "image/png", buffer: PNG },
+    { name: "room-2.png", mimeType: "image/png", buffer: PNG },
+  ]);
+  await page.getByLabel("Email address").fill(email);
+  await page.getByTestId("send-code").click();
+  await expect(page.getByTestId("spam-note")).toBeVisible();
+
+  const otp = await fetchOtp(email);
+  await page.getByLabel("6-digit code").fill(otp);
+  await page.getByTestId("verify-code").click();
+
+  await page.waitForURL(/\/landlord\/rooms\?new=/, { timeout: 30_000 });
+  await expect(page.getByTestId("live-banner")).toBeVisible();
+  const id = new URL(page.url()).searchParams.get("new")!;
+  return { id, email };
+}
+
+async function setStepper(page: Page, testId: string, target: number) {
+  const box = page.getByTestId(testId);
+  const value = box.getByTestId(`${testId}-value`);
+  for (let i = 0; i < 60; i++) {
+    const current = Number(await value.textContent());
+    if (current === target) return;
+    await box.getByRole("button", { name: current < target ? /Increase/ : /Decrease/ }).click();
+  }
+  await expect(value).toHaveText(String(target));
+}

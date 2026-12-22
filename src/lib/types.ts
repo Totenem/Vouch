@@ -1,0 +1,109 @@
+import destinationsJson from "@/data/destinations.json";
+
+export type ListingKind = "bedspace" | "solo_room" | "apartment";
+export type Utilities = "water_included" | "submetered_electric" | "all_in" | "none";
+export type GenderRule = "any" | "male" | "female";
+export type Traffic = "normal" | "traffic" | "heavy";
+export type Zone = "green" | "orange" | "red";
+export type LookingFor = "bedspace" | "unit";
+
+export type Destination = {
+  id: string;
+  label: string;
+  sub: string;
+  lat: number;
+  lng: number;
+  speedKmh: number;
+};
+
+export const DESTINATIONS: Destination[] = destinationsJson;
+export const destinationById = (id: string) => DESTINATIONS.find((d) => d.id === id) ?? DESTINATIONS[0];
+
+export type Listing = {
+  id: string;
+  title: string;
+  kind: ListingKind;
+  barangay: string | null;
+  lat: number;
+  lng: number;
+  price_monthly: number;
+  utilities: Utilities;
+  amenities: string[];
+  curfew_time: string | null;
+  gender_only: GenderRule;
+  move_in_terms: string;
+  total_slots: number;
+  available_slots: number;
+  photos: string[];
+  verified: boolean;
+  zone?: Zone;
+};
+
+export const CALAMBA_CENTER = { lat: 14.2117, lng: 121.1653 };
+
+export const BARANGAYS: { name: string; lat: number; lng: number }[] = [
+  { name: "Canlubang", lat: 14.2048, lng: 121.0935 },
+  { name: "Real", lat: 14.2128, lng: 121.1585 },
+  { name: "Crossing", lat: 14.2112, lng: 121.1652 },
+  { name: "Pansol", lat: 14.177, lng: 121.196 },
+  { name: "Bucal", lat: 14.1905, lng: 121.1705 },
+  { name: "Turbina", lat: 14.2075, lng: 121.138 },
+];
+
+export const KIND_LABEL: Record<ListingKind, string> = {
+  bedspace: "Bedspace",
+  solo_room: "Solo Room",
+  apartment: "Apartment",
+};
+
+export const UTILITIES_LABEL: Record<Utilities, string> = {
+  water_included: "Water Included",
+  submetered_electric: "Sub-metered Electric",
+  all_in: "All-In",
+  none: "Utilities Separate",
+};
+
+export const AMENITY_LABEL: Record<string, string> = {
+  wifi: "WiFi",
+  free_water: "Free Water",
+  cooking: "Allowed Magluto",
+  visitors: "Visitors Allowed",
+  aircon: "Aircon",
+  parking: "Parking",
+  laundry: "Laundry",
+};
+
+export const TRAFFIC_LABEL: Record<Traffic, string> = {
+  normal: "Normal",
+  traffic: "Traffic",
+  heavy: "Heavy Traffic",
+};
+
+export const ZONE_META: Record<Zone, { label: string; mins: string; color: string; soft: string }> = {
+  green: { label: "Green", mins: "0–20 mins", color: "#22C55E", soft: "#DCFCE7" },
+  orange: { label: "Orange", mins: "21–60 mins", color: "#F97316", soft: "#FFEDD5" },
+  red: { label: "Red", mins: "60+ mins", color: "#EF4444", soft: "#FEE2E2" },
+};
+
+export const peso = (n: number) => `₱${n.toLocaleString("en-PH")}`;
+
+export function formatCurfew(t: string | null): string {
+  if (!t) return "No Curfew";
+  const [h, m] = t.split(":").map(Number);
+  const suffix = h >= 12 ? "PM" : "AM";
+  const hr = h % 12 === 0 ? 12 : h % 12;
+  return `Curfew ${hr}${m ? `:${String(m).padStart(2, "0")}` : ""} ${suffix}`;
+}
+
+export function slotsLabel(l: Pick<Listing, "kind" | "available_slots" | "total_slots">): string {
+  if (l.kind === "bedspace") return `${l.available_slots} of ${l.total_slots} beds open`;
+  return l.available_slots > 0 ? "Available now" : "Occupied";
+}
+
+/** Turns any thrown value into a user-visible message with a traceable code. */
+export function describeError(code: string, err: unknown): string {
+  const msg =
+    err && typeof err === "object" && "message" in err ? String((err as { message: unknown }).message) : String(err);
+  console.error(`[${code}]`, err);
+  return `${msg} (${code})`;
+}
