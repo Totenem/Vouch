@@ -38,6 +38,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PROXY: "1"
           SUPABASE_INTERNAL_URL: http://127.0.0.1:54321
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-build-placeholder
+          NEXT_PUBLIC_AUTH_PROVIDERS: google,facebook
 
   e2e:
     name: E2E (Playwright + local Supabase)
@@ -63,6 +64,7 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$KEY"
             echo "SUPABASE_ANON_KEY=$KEY"
             echo "NEXT_PUBLIC_SUPABASE_PROXY=1"
+            echo "NEXT_PUBLIC_AUTH_PROVIDERS=google,facebook"  # buttons on; the provider hop is stubbed in tests
             echo "SUPABASE_INTERNAL_URL=http://127.0.0.1:54321"
             echo "MAILPIT_API=http://127.0.0.1:54324/api/v1"
             echo "BASE_URL=http://localhost:3000"

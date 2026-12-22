@@ -31,6 +31,26 @@ export async function fetchOtp(email: string): Promise<string> {
   return code!;
 }
 
+/** The sign-in link (…/auth/v1/verify?…) from the newest email to `email`. */
+export async function fetchMagicLink(email: string): Promise<string> {
+  let link: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const res = await fetch(`${MAILPIT_API}/search?query=${encodeURIComponent(`to:"${email}"`)}&limit=1`);
+        if (!res.ok) return undefined;
+        const { messages } = (await res.json()) as { messages: { ID: string }[] };
+        if (!messages?.length) return undefined;
+        const msg = await (await fetch(`${MAILPIT_API}/message/${messages[0].ID}`)).json();
+        link = /href="([^"]*\/auth\/v1\/verify[^"]*)"/.exec(msg.HTML ?? "")?.[1]?.replaceAll("&amp;", "&");
+        return link;
+      },
+      { message: `sign-in link for ${email} never arrived in Mailpit`, timeout: 20_000 },
+    )
+    .toContain("/auth/v1/verify");
+  return link!;
+}
+
 /** Completes an on-page EmailOtpForm (email → code from Mailpit → verify). Returns the email used. */
 export async function verifyEmailInline(scope: Page | import("@playwright/test").Locator, tag = "tenant"): Promise<string> {
   const email = uniqueEmail(tag);
