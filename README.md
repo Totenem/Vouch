@@ -58,6 +58,7 @@ The tests read OTP codes from the Mailpit API, so sign-in runs for real with no 
 | `map-and-detail` | filters, empty state, bad URL params, pin select, failed-load retry, back/forward, slots 0/max, hide/show |
 | `trust-safety` | verify-to-reveal, 20/day reveal limit, owner view, report flow, 3 reports auto-hide |
 | `edit-listing` | edit price/rules/contact/photos, photo min and storage cleanup, slot clamping, unsaved edits discarded, non-owners blocked (UI + API) |
+| `listing-management` | per-bed pricing (wizard, edit, DB validation, budget uses cheapest bed), moving the pin, delete with confirm + photo cleanup, flagged listings can't be deleted |
 | `api-security` | RLS and constraints hit directly: anon writes, cross-landlord edits, verified forgery, storage isolation |
 
 Every spec fails on any uncaught browser error ([tests/e2e/fixtures.ts](tests/e2e/fixtures.ts)). `npm run test:e2e:fresh` resets the local DB first (tests add listings).

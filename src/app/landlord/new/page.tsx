@@ -1,28 +1,31 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { EmailOtpForm } from "@/components/EmailOtpForm";
 import {
   ContactFields,
+  LocationField,
   MIN_PHOTOS,
   MOVE_IN_CHOICES,
   PhotoGrid,
-  PriceInput,
+  PricingFields,
   RulesFields,
-  priceIsValid,
+  headlinePrice,
+  pricingProblem,
+  toBedPrices,
+  type BedPriceRow,
 } from "@/components/ListingFields";
-import { PinPicker } from "@/components/map";
 import { Stepper } from "@/components/Stepper";
-import { ChoiceCard, ErrorNote, Pill, PrimaryButton, WizardShell } from "@/components/ui";
+import { ChoiceCard, ErrorNote, PrimaryButton, WizardShell } from "@/components/ui";
 import { normalizeMessenger, normalizePhone } from "@/lib/contact";
 import { resizeImage } from "@/lib/images";
 import { getSupabase } from "@/lib/supabase/client";
 import {
-  BARANGAYS,
   CALAMBA_CENTER,
   KIND_LABEL,
   describeError,
+  nearestBarangay,
   type GenderRule,
   type ListingKind,
   type Utilities,
@@ -38,6 +41,7 @@ type Draft = {
   total: number;
   available: number;
   price: string;
+  bedPrices: BedPriceRow[];
   utilities: Utilities;
   amenities: string[];
   curfew: string | null;
@@ -47,19 +51,6 @@ type Draft = {
   messenger: string;
 };
 
-function nearestBarangay(lat: number, lng: number): string {
-  let best = BARANGAYS[0];
-  let bestD = Infinity;
-  for (const b of BARANGAYS) {
-    const d = (b.lat - lat) ** 2 + (b.lng - lng) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = b;
-    }
-  }
-  return best.name;
-}
-
 const INITIAL_DRAFT: Draft = {
   lat: CALAMBA_CENTER.lat,
   lng: CALAMBA_CENTER.lng,
@@ -68,6 +59,7 @@ const INITIAL_DRAFT: Draft = {
   total: 4,
   available: 2,
   price: "",
+  bedPrices: [],
   utilities: "water_included",
   amenities: [],
   curfew: null,
@@ -86,7 +78,6 @@ export default function LandlordWizard() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [locating, setLocating] = useState(false);
 
   useEffect(() => {
     getSupabase()
@@ -94,11 +85,8 @@ export default function LandlordWizard() {
       .then(({ data }) => setUserEmail(data.user?.email ?? null));
   }, []);
 
-  const onPin = useCallback((p: { lat: number; lng: number }) => setD((cur) => ({ ...cur, ...p, barangay: null })), []);
-
   const back = step === 1 ? () => router.push("/") : () => setStep((s) => s - 1);
-  const price = Number(d.price);
-  const priceValid = priceIsValid(d.price);
+  const priceValid = pricingProblem(d.price, d.bedPrices) === null;
   const phone = normalizePhone(d.phone);
   const messenger = normalizeMessenger(d.messenger);
 
@@ -116,7 +104,7 @@ export default function LandlordWizard() {
         p_barangay: barangay,
         p_lat: d.lat,
         p_lng: d.lng,
-        p_price_monthly: price,
+        p_price_monthly: headlinePrice(d.price, d.bedPrices),
         p_utilities: d.utilities,
         p_amenities: d.amenities,
         p_curfew_time: d.curfew,
@@ -126,6 +114,7 @@ export default function LandlordWizard() {
         p_available_slots: d.available,
         p_phone: phone,
         p_messenger: messenger || null,
+        p_bed_prices: d.kind === "bedspace" ? toBedPrices(d.bedPrices) : [],
       });
       if (createErr) throw Object.assign(createErr, { vouchCode: "VOUCH-LST-001" });
 
@@ -172,40 +161,7 @@ export default function LandlordWizard() {
           </PrimaryButton>
         }
       >
-        <div className="h-[44dvh] overflow-hidden rounded-2xl border-2 border-line">
-          <PinPicker value={{ lat: d.lat, lng: d.lng }} onChange={onPin} />
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Pill
-            active={false}
-            onClick={() => {
-              if (!navigator.geolocation) return setError("Location isn't available on this device (VOUCH-GEO-001)");
-              setLocating(true);
-              navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                  setLocating(false);
-                  onPin({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-                },
-                (e) => {
-                  setLocating(false);
-                  setError(describeError("VOUCH-GEO-002", e));
-                },
-                { enableHighAccuracy: true, timeout: 8000 },
-              );
-            }}
-          >
-            {locating ? "Locating…" : "📍 Use my location"}
-          </Pill>
-          {BARANGAYS.map((b) => (
-            <Pill
-              key={b.name}
-              active={d.barangay === b.name}
-              onClick={() => set({ lat: b.lat, lng: b.lng, barangay: b.name })}
-            >
-              {b.name}
-            </Pill>
-          ))}
-        </div>
+        <LocationField value={d} onChange={set} />
         <ErrorNote message={error} />
       </WizardShell>
     );
@@ -242,7 +198,7 @@ export default function LandlordWizard() {
               sub={sub}
               selected={d.kind === k}
               onClick={() =>
-                set(k === "bedspace" ? { kind: k, total: d.kind === "bedspace" ? d.total : 4, available: d.kind === "bedspace" ? d.available : 2 } : { kind: k, total: 1, available: 1 })
+                set(k === "bedspace" ? { kind: k, total: d.kind === "bedspace" ? d.total : 4, available: d.kind === "bedspace" ? d.available : 2 } : { kind: k, total: 1, available: 1, bedPrices: [] })
               }
             />
           ))}
@@ -285,7 +241,7 @@ export default function LandlordWizard() {
           </PrimaryButton>
         }
       >
-        <PriceInput value={d.price} onChange={(price) => set({ price })} perBed={d.kind === "bedspace"} />
+        <PricingFields price={d.price} rows={d.bedPrices} bedspace={d.kind === "bedspace"} onChange={set} />
         <RulesFields value={d} onChange={set} />
       </WizardShell>
     );

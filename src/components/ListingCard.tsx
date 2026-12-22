@@ -7,7 +7,7 @@ import {
   KIND_LABEL,
   UTILITIES_LABEL,
   formatCurfew,
-  peso,
+  priceFrom,
   slotsLabel,
   type Listing,
 } from "@/lib/types";
@@ -47,7 +47,7 @@ export function ListingCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <p className="text-xl font-extrabold tracking-tight">
-              {peso(listing.price_monthly)}
+              {priceFrom(listing)}
               <span className="text-sm font-semibold text-muted">/mo</span>
             </p>
             {listing.zone && <ZoneBadge zone={listing.zone} />}

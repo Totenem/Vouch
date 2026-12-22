@@ -37,7 +37,16 @@ export type Listing = {
   photos: string[];
   verified: boolean;
   zone?: Zone;
+  /** Bedspace only: [] = same price for every bed, else 2–4 bed types. price_monthly is the cheapest. */
+  bed_prices: BedPrice[];
 };
+
+export type BedPrice = { label: string; price: number };
+
+/** "₱2,800" or "from ₱2,800" when beds are priced differently. */
+export function priceFrom(l: Pick<Listing, "price_monthly" | "bed_prices">): string {
+  return `${l.bed_prices?.length ? "from " : ""}${peso(l.price_monthly)}`;
+}
 
 export type ListingDetail = Listing & {
   has_contact: boolean;
@@ -75,6 +84,20 @@ export const BARANGAYS: { name: string; lat: number; lng: number }[] = [
   { name: "Bucal", lat: 14.1905, lng: 121.1705 },
   { name: "Turbina", lat: 14.2075, lng: 121.138 },
 ];
+
+/** Closest named barangay to a pin (for titles and the "in <barangay>" line). */
+export function nearestBarangay(lat: number, lng: number): string {
+  let best = BARANGAYS[0];
+  let bestD = Infinity;
+  for (const b of BARANGAYS) {
+    const d = (b.lat - lat) ** 2 + (b.lng - lng) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = b;
+    }
+  }
+  return best.name;
+}
 
 export const KIND_LABEL: Record<ListingKind, string> = {
   bedspace: "Bedspace",

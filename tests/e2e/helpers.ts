@@ -54,6 +54,8 @@ export async function createBedspaceListing(
     price?: string;
     phone?: string;
     messenger?: string;
+    /** e.g. [["Upper bunk", "2800"], ["Lower bunk", "3200"]] — priced per bed type instead of `price` */
+    bedPrices?: [string, string][];
   } = {},
 ): Promise<NewListing> {
   const {
@@ -63,6 +65,7 @@ export async function createBedspaceListing(
     price = "2800",
     phone = "0917 123 4567",
     messenger = "",
+    bedPrices,
   } = opts;
   const email = uniqueEmail("landlord");
 
@@ -82,7 +85,8 @@ export async function createBedspaceListing(
 
   // 3 — price + rules
   await expect(page.getByTestId("progress")).toHaveAttribute("data-step", "3");
-  await page.getByLabel(/Monthly rent/).fill(price);
+  if (bedPrices) await fillBedPrices(page, bedPrices);
+  else await page.getByLabel(/Monthly rent/).fill(price);
   await page.getByRole("button", { name: "WiFi", exact: true }).click();
   await page.getByRole("button", { name: "Allowed Magluto", exact: true }).click();
   await page.getByTestId("next").click();
@@ -107,6 +111,17 @@ export async function createBedspaceListing(
   await expect(page.getByTestId("live-banner")).toBeVisible();
   const id = new URL(page.url()).searchParams.get("new")!;
   return { id, email };
+}
+
+/** Switches the price step to per-bed-type pricing and fills each row. */
+export async function fillBedPrices(page: Page, rows: [string, string][]) {
+  if (!(await page.getByTestId("bed-prices").isVisible())) await page.getByTestId("bed-prices-toggle").click();
+  for (let i = 0; i < rows.length; i++) {
+    if (!(await page.getByLabel(`Bed type ${i + 1}`, { exact: true }).isVisible()))
+      await page.getByRole("button", { name: "+ Add bed type" }).click();
+    await page.getByLabel(`Bed type ${i + 1}`, { exact: true }).fill(rows[i][0]);
+    await page.getByLabel(`Price for bed type ${i + 1}`).fill(rows[i][1]);
+  }
 }
 
 export async function setStepper(page: Page, testId: string, target: number) {

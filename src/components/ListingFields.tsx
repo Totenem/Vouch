@@ -1,8 +1,18 @@
 "use client";
 
-import { Pill } from "@/components/ui";
+import { useState } from "react";
+import { PinPicker } from "@/components/map";
+import { ErrorNote, Pill } from "@/components/ui";
 import { normalizeMessenger, normalizePhone } from "@/lib/contact";
-import { AMENITY_LABEL, UTILITIES_LABEL, type GenderRule, type Utilities } from "@/lib/types";
+import {
+  AMENITY_LABEL,
+  BARANGAYS,
+  UTILITIES_LABEL,
+  describeError,
+  type BedPrice,
+  type GenderRule,
+  type Utilities,
+} from "@/lib/types";
 
 // Shared by the landlord wizard (/landlord/new) and the edit page (/landlord/rooms/[id]/edit),
 // so a field behaves and validates the same way in both places.
@@ -42,6 +52,184 @@ export function PriceInput({ value, onChange, perBed }: { value: string; onChang
         />
       </div>
       {value && !priceIsValid(value) && <p className="mt-1 text-xs text-red-600">Enter ₱500 to ₱200,000</p>}
+    </>
+  );
+}
+
+// ── Per-bed pricing ───────────────────────────────────────────────
+export const MAX_BED_TYPES = 4;
+export type BedPriceRow = { label: string; price: string };
+
+/** Why the price can't be saved yet, or null when it can. */
+export function pricingProblem(price: string, rows: BedPriceRow[]): string | null {
+  if (!rows.length) return priceIsValid(price) ? null : "Enter a monthly rent from ₱500 to ₱200,000";
+  if (rows.some((r) => !r.label.trim())) return "Name every bed type";
+  if (rows.some((r) => r.label.trim().length > 30)) return "Keep bed type names under 30 characters";
+  if (new Set(rows.map((r) => r.label.trim().toLowerCase())).size !== rows.length) return "Each bed type needs a different name";
+  if (rows.some((r) => !priceIsValid(r.price))) return "Enter ₱500 to ₱200,000 for every bed type";
+  return null;
+}
+
+export const toBedPrices = (rows: BedPriceRow[]): BedPrice[] =>
+  rows.map((r) => ({ label: r.label.trim(), price: Number(r.price) }));
+export const fromBedPrices = (bp: BedPrice[] | null | undefined): BedPriceRow[] =>
+  (bp ?? []).map((b) => ({ label: b.label, price: String(b.price) }));
+/** The listing's headline price: the single price, or the cheapest bed. */
+export const headlinePrice = (price: string, rows: BedPriceRow[]): number =>
+  rows.length ? Math.min(...rows.map((r) => Number(r.price))) : Number(price);
+
+const digits = (v: string) => v.replace(/\D/g, "").slice(0, 6);
+
+/** Single price, or (bedspace only) a price per bed type such as Upper bunk / Lower bunk. */
+export function PricingFields({
+  price,
+  rows,
+  bedspace,
+  onChange,
+}: {
+  price: string;
+  rows: BedPriceRow[];
+  bedspace: boolean;
+  onChange: (p: { price?: string; bedPrices?: BedPriceRow[] }) => void;
+}) {
+  if (!rows.length || !bedspace) {
+    return (
+      <>
+        <PriceInput value={price} onChange={(v) => onChange({ price: v })} perBed={bedspace} />
+        {bedspace && (
+          <button
+            type="button"
+            data-testid="bed-prices-toggle"
+            className="mt-2 text-sm font-bold text-brand-dark"
+            onClick={() =>
+              onChange({
+                bedPrices: [
+                  { label: "Upper bunk", price },
+                  { label: "Lower bunk", price },
+                ],
+              })
+            }
+          >
+            Beds have different prices?
+          </button>
+        )}
+      </>
+    );
+  }
+  const setRow = (i: number, p: Partial<BedPriceRow>) => onChange({ bedPrices: rows.map((r, j) => (j === i ? { ...r, ...p } : r)) });
+  const problem = pricingProblem(price, rows);
+  const touched = rows.some((r) => r.price);
+  return (
+    <div data-testid="bed-prices">
+      <p className="text-sm font-bold">Monthly rent per bed type</p>
+      <div className="mt-2 flex flex-col gap-2">
+        {rows.map((r, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <input
+              aria-label={`Bed type ${i + 1}`}
+              value={r.label}
+              maxLength={30}
+              onChange={(e) => setRow(i, { label: e.target.value })}
+              className="min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 py-3 text-[16px] font-semibold outline-none focus:border-brand"
+            />
+            <div className="flex w-32 items-center rounded-2xl border-2 border-line bg-card px-3 focus-within:border-brand">
+              <span className="font-extrabold text-muted">₱</span>
+              <input
+                aria-label={`Price for bed type ${i + 1}`}
+                inputMode="numeric"
+                placeholder="3000"
+                value={r.price}
+                onChange={(e) => setRow(i, { price: digits(e.target.value) })}
+                className="w-full bg-transparent px-1 py-3 text-[16px] font-extrabold outline-none"
+              />
+            </div>
+            {rows.length > 2 && (
+              <button
+                type="button"
+                aria-label={`Remove bed type ${i + 1}`}
+                onClick={() => onChange({ bedPrices: rows.filter((_, j) => j !== i) })}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-line text-sm"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {touched && problem && <p className="mt-1 text-xs text-red-600">{problem}</p>}
+      <div className="mt-2 flex justify-between text-sm font-bold">
+        {rows.length < MAX_BED_TYPES ? (
+          <button type="button" className="text-brand-dark" onClick={() => onChange({ bedPrices: [...rows, { label: "", price: "" }] })}>
+            + Add bed type
+          </button>
+        ) : (
+          <span />
+        )}
+        <button
+          type="button"
+          data-testid="single-price"
+          className="text-muted"
+          onClick={() => {
+            const valid = rows.filter((r) => priceIsValid(r.price)).map((r) => Number(r.price));
+            onChange({ bedPrices: [], price: valid.length ? String(Math.min(...valid)) : price });
+          }}
+        >
+          Use one price for all beds
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Location ──────────────────────────────────────────────────────
+export type Spot = { lat: number; lng: number; barangay: string | null };
+
+/** Draggable pin plus "use my location" and barangay shortcuts. */
+export function LocationField({
+  value,
+  onChange,
+  heightClass = "h-[44dvh]",
+}: {
+  value: Spot;
+  onChange: (s: Spot) => void;
+  heightClass?: string;
+}) {
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
+  return (
+    <>
+      <div className={`${heightClass} overflow-hidden rounded-2xl border-2 border-line`}>
+        <PinPicker value={{ lat: value.lat, lng: value.lng }} onChange={(p) => onChange({ ...p, barangay: null })} />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Pill
+          active={false}
+          onClick={() => {
+            setGeoError(null);
+            if (!navigator.geolocation) return setGeoError("Location isn't available on this device (VOUCH-GEO-001)");
+            setLocating(true);
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                setLocating(false);
+                onChange({ lat: pos.coords.latitude, lng: pos.coords.longitude, barangay: null });
+              },
+              (e) => {
+                setLocating(false);
+                setGeoError(describeError("VOUCH-GEO-002", e));
+              },
+              { enableHighAccuracy: true, timeout: 8000 },
+            );
+          }}
+        >
+          {locating ? "Locating…" : "📍 Use my location"}
+        </Pill>
+        {BARANGAYS.map((b) => (
+          <Pill key={b.name} active={value.barangay === b.name} onClick={() => onChange({ lat: b.lat, lng: b.lng, barangay: b.name })}>
+            {b.name}
+          </Pill>
+        ))}
+      </div>
+      <ErrorNote message={geoError} />
     </>
   );
 }
