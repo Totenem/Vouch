@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 const MAILPIT_API = process.env.MAILPIT_API ?? "http://127.0.0.1:54324/api/v1";
 
 // 1×1 PNG, enough for the photo step (the app re-encodes it as JPEG).
-const PNG = Buffer.from(
+export const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
 );
@@ -109,7 +109,7 @@ export async function createBedspaceListing(
   return { id, email };
 }
 
-async function setStepper(page: Page, testId: string, target: number) {
+export async function setStepper(page: Page, testId: string, target: number) {
   const box = page.getByTestId(testId);
   const value = box.getByTestId(`${testId}-value`);
   for (let i = 0; i < 60; i++) {

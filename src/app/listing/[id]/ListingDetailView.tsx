@@ -187,7 +187,10 @@ export default function ListingDetailView() {
               <strong>It&apos;s hidden while we review reports from tenants.</strong>
             ) : (
               "Tenants see it exactly like this."
-            )}
+            )}{" "}
+            <Link href={`/landlord/rooms/${listing.id}/edit`} className="font-bold underline" data-testid="owner-edit">
+              Edit
+            </Link>
           </div>
         )}
 

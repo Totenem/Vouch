@@ -57,6 +57,7 @@ The tests read OTP codes from the Mailpit API, so sign-in runs for real with no 
 | `auth-otp` | invalid email, wrong code, resend cooldown, change email, sign out/in, magic-link errors, open-redirect guard |
 | `map-and-detail` | filters, empty state, bad URL params, pin select, failed-load retry, back/forward, slots 0/max, hide/show |
 | `trust-safety` | verify-to-reveal, 20/day reveal limit, owner view, report flow, 3 reports auto-hide |
+| `edit-listing` | edit price/rules/contact/photos, photo min and storage cleanup, slot clamping, unsaved edits discarded, non-owners blocked (UI + API) |
 | `api-security` | RLS and constraints hit directly: anon writes, cross-landlord edits, verified forgery, storage isolation |
 
 Every spec fails on any uncaught browser error ([tests/e2e/fixtures.ts](tests/e2e/fixtures.ts)). `npm run test:e2e:fresh` resets the local DB first (tests add listings).
@@ -85,6 +86,7 @@ Every user-facing error carries a `VOUCH-*` code that is also logged to the cons
 - `DETAIL`: listing detail page
 - `CONTACT`: revealing a landlord's contact
 - `REPORT`: reporting a listing
+- `EDIT`: editing a listing from My Rooms
 - `SEARCH`: map search
 - `MAP`: zone loading
 - `HEALTH`: `/api/health`
