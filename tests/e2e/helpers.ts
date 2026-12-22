@@ -36,9 +36,23 @@ export type NewListing = { id: string; email: string };
 /** Runs the full 4-step landlord wizard and returns the created listing id. */
 export async function createBedspaceListing(
   page: Page,
-  opts: { barangay?: string; total?: number; available?: number; price?: string } = {},
+  opts: {
+    barangay?: string;
+    total?: number;
+    available?: number;
+    price?: string;
+    phone?: string;
+    messenger?: string;
+  } = {},
 ): Promise<NewListing> {
-  const { barangay = "Canlubang", total = 4, available = 2, price = "2800" } = opts;
+  const {
+    barangay = "Canlubang",
+    total = 4,
+    available = 2,
+    price = "2800",
+    phone = "0917 123 4567",
+    messenger = "",
+  } = opts;
   const email = uniqueEmail("landlord");
 
   await page.goto("/landlord/new");
@@ -62,8 +76,10 @@ export async function createBedspaceListing(
   await page.getByRole("button", { name: "Allowed Magluto", exact: true }).click();
   await page.getByTestId("next").click();
 
-  // 4 — photos + email OTP
+  // 4 — photos, contact, email OTP
   await expect(page.getByTestId("progress")).toHaveAttribute("data-step", "4");
+  await page.getByLabel("Mobile number for tenants").fill(phone);
+  if (messenger) await page.getByLabel(/Messenger username/).fill(messenger);
   await page.getByTestId("photo-input").setInputFiles([
     { name: "room-1.png", mimeType: "image/png", buffer: PNG },
     { name: "room-2.png", mimeType: "image/png", buffer: PNG },

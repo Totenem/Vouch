@@ -156,7 +156,7 @@ export function Chip({ children, tone = "neutral" }: { children: ReactNode; tone
   return (
     <span
       className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
-        tone === "blue" ? "bg-sky-50 text-sky-700" : "bg-surface text-ink"
+        tone === "blue" ? "bg-sky-50 text-sky-700" : "border border-line bg-card text-ink"
       }`}
     >
       {children}
@@ -198,7 +198,7 @@ export function VerifiedBadge() {
 export function ErrorNote({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+    <p role="alert" data-testid="error-note" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
       {message}
     </p>
   );

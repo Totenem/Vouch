@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createBedspaceListing } from "./helpers";
 
 test("landlord posts a Canlubang bedspace in 4 steps, verifies email OTP, and goes live with Verified badge", async ({

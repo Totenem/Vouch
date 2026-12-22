@@ -6,6 +6,7 @@ import { EmailOtpForm } from "@/components/EmailOtpForm";
 import { PinPicker } from "@/components/map";
 import { Stepper } from "@/components/Stepper";
 import { ChoiceCard, ErrorNote, Pill, PrimaryButton, WizardShell } from "@/components/ui";
+import { normalizeMessenger, normalizePhone } from "@/lib/contact";
 import { resizeImage } from "@/lib/images";
 import { getSupabase } from "@/lib/supabase/client";
 import {
@@ -43,6 +44,8 @@ type Draft = {
   curfew: string | null;
   gender: GenderRule;
   moveIn: string;
+  phone: string;
+  messenger: string;
 };
 
 function nearestBarangay(lat: number, lng: number): string {
@@ -58,23 +61,27 @@ function nearestBarangay(lat: number, lng: number): string {
   return best.name;
 }
 
+const INITIAL_DRAFT: Draft = {
+  lat: CALAMBA_CENTER.lat,
+  lng: CALAMBA_CENTER.lng,
+  barangay: null,
+  kind: null,
+  total: 4,
+  available: 2,
+  price: "",
+  utilities: "water_included",
+  amenities: [],
+  curfew: null,
+  gender: "any",
+  moveIn: MOVE_IN_CHOICES[0],
+  phone: "",
+  messenger: "",
+};
+
 export default function LandlordWizard() {
   const router = useRouter();
   const [step, setStep] = useState(1);
-  const [d, setD] = useState<Draft>({
-    lat: CALAMBA_CENTER.lat,
-    lng: CALAMBA_CENTER.lng,
-    barangay: null,
-    kind: null,
-    total: 4,
-    available: 2,
-    price: "",
-    utilities: "water_included",
-    amenities: [],
-    curfew: null,
-    gender: "any",
-    moveIn: MOVE_IN_CHOICES[0],
-  });
+  const [d, setD] = useState<Draft>(INITIAL_DRAFT);
   const set = (p: Partial<Draft>) => setD((cur) => ({ ...cur, ...p }));
   const [photos, setPhotos] = useState<{ file: File; preview: string }[]>([]);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -93,6 +100,8 @@ export default function LandlordWizard() {
   const back = step === 1 ? () => router.push("/") : () => setStep((s) => s - 1);
   const price = Number(d.price);
   const priceValid = Number.isInteger(price) && price >= 500 && price <= 200000;
+  const phone = normalizePhone(d.phone);
+  const messenger = normalizeMessenger(d.messenger);
 
   async function publish() {
     setPublishing(true);
@@ -116,6 +125,8 @@ export default function LandlordWizard() {
         p_move_in_terms: d.moveIn,
         p_total_slots: d.total,
         p_available_slots: d.available,
+        p_phone: phone,
+        p_messenger: messenger || null,
       });
       if (createErr) throw Object.assign(createErr, { vouchCode: "VOUCH-LST-001" });
 
@@ -133,6 +144,12 @@ export default function LandlordWizard() {
         const { error: photoErr } = await sb.from("listings").update({ photos: paths }).eq("id", listingId);
         if (photoErr) throw Object.assign(photoErr, { vouchCode: "VOUCH-LST-003" });
       }
+      // Next.js keeps this route's state alive after navigating away, so start fresh for the next listing.
+      photos.forEach((p) => URL.revokeObjectURL(p.preview));
+      setPhotos([]);
+      setD(INITIAL_DRAFT);
+      setStep(1);
+      setPublishing(false);
       router.push(`/landlord/rooms?new=${listingId}`);
     } catch (err) {
       const code = (err as { vouchCode?: string }).vouchCode ?? "VOUCH-LST-000";
@@ -348,8 +365,13 @@ export default function LandlordWizard() {
 
   // ── Screen 4: photos + verify ────────────────────────────────────
   const enoughPhotos = photos.length >= MIN_PHOTOS;
+  const contactValid = phone !== null && messenger !== null;
+  const inputCls =
+    "mt-2 w-full rounded-2xl border-2 border-line bg-card px-4 py-3 text-[16px] outline-none focus:border-brand";
   return (
-    <WizardShell step={4} total={TOTAL_STEPS} onBack={back} title="Add 2–4 photos & verify email">
+    <WizardShell step={4} total={TOTAL_STEPS} onBack={back} title="Photos, contact & verify email">
+      <p className="text-sm font-bold">Add 2–4 photos</p>
+      <div className="h-2" />
       <div className="grid grid-cols-4 gap-2">
         {photos.map((p, i) => (
           <div key={p.preview} className="relative aspect-square overflow-hidden rounded-xl bg-line">
@@ -387,9 +409,41 @@ export default function LandlordWizard() {
         {photos.length}/{MAX_PHOTOS} photos{!enoughPhotos && ` · add at least ${MIN_PHOTOS}`}
       </p>
 
+      <div className="mt-6">
+        <label className="block text-sm font-bold" htmlFor="phone">
+          Mobile number for tenants
+        </label>
+        <input
+          id="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="0917 123 4567"
+          value={d.phone}
+          onChange={(e) => set({ phone: e.target.value })}
+          className={inputCls}
+        />
+        {d.phone && !phone && <p className="mt-1 text-xs text-red-600">Enter an 11-digit PH mobile like 0917 123 4567</p>}
+        <label className="mt-4 block text-sm font-bold" htmlFor="messenger">
+          Messenger username <span className="font-normal text-muted">(optional)</span>
+        </label>
+        <input
+          id="messenger"
+          placeholder="m.me/yourname"
+          autoCapitalize="none"
+          value={d.messenger}
+          onChange={(e) => set({ messenger: e.target.value })}
+          className={inputCls}
+        />
+        {messenger === null && <p className="mt-1 text-xs text-red-600">Paste your m.me link or Facebook username</p>}
+        <p className="mt-2 text-xs text-muted">Only shown to tenants who tap &ldquo;Show contact&rdquo; on your listing.</p>
+      </div>
+
       <div className="mt-6 border-t border-line pt-6">
-        {!enoughPhotos ? (
-          <p className="text-sm text-muted">Add photos to continue to email verification.</p>
+        {!enoughPhotos || !contactValid ? (
+          <p className="text-sm text-muted">
+            {!enoughPhotos ? "Add at least 2 photos" : "Add your mobile number"} to continue to email verification.
+          </p>
         ) : userEmail ? (
           <>
             <p className="text-sm">

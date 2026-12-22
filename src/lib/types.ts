@@ -39,6 +39,8 @@ export type Listing = {
   zone?: Zone;
 };
 
+export type ListingDetail = Listing & { has_contact: boolean; created_at: string };
+
 export const CALAMBA_CENTER = { lat: 14.2117, lng: 121.1653 };
 
 export const BARANGAYS: { name: string; lat: number; lng: number }[] = [
@@ -84,6 +86,13 @@ export const ZONE_META: Record<Zone, { label: string; mins: string; color: strin
   orange: { label: "Orange", mins: "21–60 mins", color: "#F97316", soft: "#FFEDD5" },
   red: { label: "Red", mins: "60+ mins", color: "#EF4444", soft: "#FEE2E2" },
 };
+
+const TRAFFIC_VALUES: Traffic[] = ["normal", "traffic", "heavy"];
+/** URL params are user input: fall back to a safe default instead of sending junk to the DB. */
+export const parseTraffic = (v: string | null): Traffic =>
+  TRAFFIC_VALUES.includes(v as Traffic) ? (v as Traffic) : "normal";
+export const parseLookingFor = (v: string | null): LookingFor | "all" =>
+  v === "bedspace" || v === "unit" ? v : "all";
 
 export const peso = (n: number) => `₱${n.toLocaleString("en-PH")}`;
 

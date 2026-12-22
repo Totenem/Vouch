@@ -52,6 +52,7 @@ The tests read OTP codes from the Mailpit API, so sign-in runs for real with no 
 | `commute-traffic-filter` | destination + traffic switches swap polygons and listing zone badges |
 | `landlord-60s-listing` | 4-step wizard, photos, email OTP, live on the map with the Verified badge |
 | `realtime-slot-update` | `−` / `+` on My Rooms updates "1 of 4 beds open" for tenants |
+| `listing-contact` | detail page, Show contact (Call / Text / Messenger), numbers not readable through the public API, landlord sees view count |
 
 ## Commute zones
 
@@ -72,6 +73,8 @@ Every user-facing error carries a `VOUCH-*` code that is also logged to the cons
 - `AUTH`: OTP send and verify
 - `LST`: publishing a listing
 - `ROOMS`: My Rooms
+- `DETAIL`: listing detail page
+- `CONTACT`: revealing a landlord's contact
 - `SEARCH`: map search
 - `MAP`: zone loading
 - `HEALTH`: `/api/health`

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("tenant goes through 3 Duolingo-style screens and lands on the zoned map", async ({ page }) => {
   await page.goto("/");

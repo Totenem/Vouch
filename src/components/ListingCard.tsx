@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { photoUrl } from "@/lib/supabase/client";
 import {
   AMENITY_LABEL,
@@ -15,11 +16,11 @@ import { Chip, VerifiedBadge, ZoneBadge } from "./ui";
 export function ListingCard({
   listing,
   selected,
-  onSelect,
+  href,
 }: {
   listing: Listing;
   selected?: boolean;
-  onSelect?: () => void;
+  href?: string;
 }) {
   const full = listing.available_slots === 0;
   const cover = listing.photos[0];
@@ -27,8 +28,8 @@ export function ListingCard({
     <article
       data-testid="listing-card"
       data-listing-id={listing.id}
-      onClick={onSelect}
-      className={`tap cursor-pointer overflow-hidden rounded-2xl border-2 bg-card ${
+      data-selected={selected ? "true" : undefined}
+      className={`tap relative overflow-hidden rounded-2xl border-2 bg-card ${
         selected ? "border-ink" : "border-transparent shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
       } ${full ? "opacity-70" : ""}`}
     >
@@ -51,7 +52,15 @@ export function ListingCard({
             </p>
             {listing.zone && <ZoneBadge zone={listing.zone} />}
           </div>
-          <h3 className="truncate text-[15px] font-bold">{listing.title}</h3>
+          <h3 className="truncate text-[15px] font-bold">
+            {href ? (
+              <Link href={href} className="after:absolute after:inset-0" data-testid="listing-link">
+                {listing.title}
+              </Link>
+            ) : (
+              listing.title
+            )}
+          </h3>
           <p className="text-xs text-muted">
             {KIND_LABEL[listing.kind]} · {listing.barangay ?? "Calamba"}
           </p>

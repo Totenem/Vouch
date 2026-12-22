@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 /** Waits until both the map polygons and the listing results reflect `key`, then tallies badges. */
 async function settle(page: Page, key: string) {

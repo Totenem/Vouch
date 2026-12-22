@@ -27,6 +27,7 @@ export default function MyRooms() {
   const [state, setState] = useState<"loading" | "signed-out" | "ready">("loading");
   const [email, setEmail] = useState<string | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [views, setViews] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
 
@@ -44,7 +45,18 @@ export default function MyRooms() {
       .eq("owner_id", auth.user.id)
       .order("created_at", { ascending: false });
     if (error) setError(describeError("VOUCH-ROOMS-001", error));
-    setRooms((data ?? []) as Room[]);
+    const list = (data ?? []) as Room[];
+    setRooms(list);
+    if (list.length) {
+      const { data: reveals, error: revErr } = await sb
+        .from("contact_reveals")
+        .select("listing_id")
+        .in("listing_id", list.map((r) => r.id));
+      if (revErr) console.error("[VOUCH-ROOMS-003]", revErr);
+      const counts: Record<string, number> = {};
+      (reveals ?? []).forEach((r: { listing_id: string }) => (counts[r.listing_id] = (counts[r.listing_id] ?? 0) + 1));
+      setViews(counts);
+    }
     setState("ready");
   }, []);
 
@@ -144,6 +156,9 @@ export default function MyRooms() {
                   {r.verified && <VerifiedBadge />}
                   {!r.is_active && <span className="text-xs font-bold text-muted">Hidden</span>}
                 </div>
+                <p className="mt-1 text-xs text-muted" data-testid="contact-views">
+                  👀 {views[r.id] ?? 0} {(views[r.id] ?? 0) === 1 ? "tenant" : "tenants"} viewed your number
+                </p>
               </div>
             </div>
 
@@ -177,8 +192,8 @@ export default function MyRooms() {
             </div>
 
             <div className="mt-3 flex justify-between text-sm">
-              <Link href={`/map?dest=nuvali&traffic=normal&kind=all`} className="font-bold text-brand-dark">
-                View on map
+              <Link href={`/listing/${r.id}`} className="font-bold text-brand-dark">
+                View listing
               </Link>
               <button className="font-semibold text-muted" onClick={() => patch(r, { is_active: !r.is_active })}>
                 {r.is_active ? "Hide listing" : "Show listing"}
