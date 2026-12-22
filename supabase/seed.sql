@@ -23,3 +23,10 @@ values
   ('Parian Budget Bedspace',                'bedspace',  'Parian',            'SRID=4326;POINT(121.1560 14.2160)', 2300, 'none',                '{cooking}',                      '22:00', 'male',   '1 month deposit',                  8, 6, true),
   ('Canlubang Near CIP Gate 2',             'bedspace',  'Canlubang',         'SRID=4326;POINT(121.0800 14.2150)', 2900, 'all_in',              '{wifi,free_water,cooking}',      null,    'any',    '1 month advance, 1 month deposit', 4, 2, true),
   ('Pansol Shared Room w/ Aircon',          'bedspace',  'Pansol',            'SRID=4326;POINT(121.2010 14.1745)', 3500, 'all_in',              '{wifi,aircon,free_water}',       '23:00', 'female', '1 month advance',                  2, 1, true);
+
+-- Placeholder contacts for samples (0900 prefix: not a real mobile range in use for these demos).
+insert into public.listing_contacts (listing_id, phone, messenger)
+select id,
+       '09000000' || lpad((row_number() over (order by created_at, title))::text, 3, '0'),
+       case when kind = 'bedspace' then null else 'vouch.demo' end
+from public.listings;

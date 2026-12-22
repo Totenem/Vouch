@@ -186,7 +186,12 @@ export default function MapExplorer() {
         )}
         <div className="flex flex-col gap-3">
           {listings?.map((l) => (
-            <ListingCard key={l.id} listing={l} selected={l.id === selectedId} onSelect={() => setSelectedId(l.id)} />
+            <ListingCard
+              key={l.id}
+              listing={l}
+              selected={l.id === selectedId}
+              href={`/listing/${l.id}?dest=${destination.id}&traffic=${traffic}`}
+            />
           ))}
         </div>
       </div>

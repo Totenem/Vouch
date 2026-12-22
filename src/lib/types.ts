@@ -39,6 +39,8 @@ export type Listing = {
   zone?: Zone;
 };
 
+export type ListingDetail = Listing & { has_contact: boolean; created_at: string };
+
 export const CALAMBA_CENTER = { lat: 14.2117, lng: 121.1653 };
 
 export const BARANGAYS: { name: string; lat: number; lng: number }[] = [
