@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, typecheck, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Commute zones are in sync with their generator
+        run: |
+          npm run zones
+          git diff --exit-code -- public/zones supabase/migrations/20261222000002_commute_zones.sql \
+            || { echo "::error::Zone files are stale. Run 'npm run zones' and commit the result."; exit 1; }
+      - name: Production build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_PROXY: "1"
+          SUPABASE_INTERNAL_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-build-placeholder
+
+  e2e:
+    name: E2E (Playwright + local Supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: Start local Supabase (Postgres+PostGIS, Auth, Storage, Mailpit)
+        run: npx supabase start -x studio,imgproxy,postgres-meta,edge-runtime,logflare,vector,supavisor,realtime
+
+      - name: Export local Supabase keys
+        run: |
+          KEY=$(npx supabase status -o json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s.slice(s.indexOf("{")));process.stdout.write(j.PUBLISHABLE_KEY||j.ANON_KEY)})')
+          test -n "$KEY" || { echo "::error::Could not read local Supabase key (VOUCH-CI-001)"; exit 1; }
+          echo "::add-mask::$KEY"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$KEY"
+            echo "SUPABASE_ANON_KEY=$KEY"
+            echo "NEXT_PUBLIC_SUPABASE_PROXY=1"
+            echo "SUPABASE_INTERNAL_URL=http://127.0.0.1:54321"
+            echo "MAILPIT_API=http://127.0.0.1:54324/api/v1"
+            echo "BASE_URL=http://localhost:3000"
+          } >> "$GITHUB_ENV"
+
+      - name: Build app
+        run: npm run build
+
+      - name: Start app (standalone production server)
+        run: |
+          cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/
+          PORT=3000 HOSTNAME=0.0.0.0 nohup node .next/standalone/server.js > app.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:3000/api/health && exit 0
+            sleep 1
+          done
+          echo "::error::App never became healthy (VOUCH-CI-002)"; cat app.log; exit 1
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run E2E
+        run: npx playwright test
+
+      - name: App log
+        if: failure()
+        run: cat app.log || true
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
