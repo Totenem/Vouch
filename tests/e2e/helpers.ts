@@ -42,7 +42,13 @@ export async function fetchMagicLink(email: string): Promise<string> {
         const { messages } = (await res.json()) as { messages: { ID: string }[] };
         if (!messages?.length) return undefined;
         const msg = await (await fetch(`${MAILPIT_API}/message/${messages[0].ID}`)).json();
-        link = /href="([^"]*\/auth\/v1\/verify[^"]*)"/.exec(msg.HTML ?? "")?.[1]?.replaceAll("&amp;", "&");
+        const raw = /href="([^"]*\/auth\/v1\/verify[^"]*)"/.exec(msg.HTML ?? "")?.[1]?.replaceAll("&amp;", "&");
+        // Emails point at Supabase's own URL (127.0.0.1:54321), which a Playwright container can't
+        // reach; go through the app's /supabase proxy instead, like the browser does.
+        if (raw) {
+          const u = new URL(raw);
+          link = `${process.env.BASE_URL ?? "http://localhost:3000"}/supabase${u.pathname}${u.search}`;
+        }
         return link;
       },
       { message: `sign-in link for ${email} never arrived in Mailpit`, timeout: 20_000 },
@@ -52,11 +58,19 @@ export async function fetchMagicLink(email: string): Promise<string> {
 }
 
 /** Completes an on-page EmailOtpForm (email → code from Mailpit → verify). Returns the email used. */
-export async function verifyEmailInline(scope: Page | import("@playwright/test").Locator, tag = "tenant"): Promise<string> {
-  const email = uniqueEmail(tag);
+export async function verifyEmailInline(
+  scope: Page | import("@playwright/test").Locator,
+  tag = "tenant",
+  email = uniqueEmail(tag),
+): Promise<string> {
   await scope.getByLabel("Email address").fill(email);
-  await scope.getByTestId("send-code").click();
-  await expect(scope.getByTestId("spam-note")).toBeVisible();
+  // Auth allows one code per email per second; a test that just signed this email in via the API
+  // can trip it ("you can only request this after N seconds"), so retry that case only.
+  await expect(async () => {
+    if (await scope.getByTestId("spam-note").isVisible()) return;
+    await scope.getByTestId("send-code").click();
+    await expect(scope.getByTestId("spam-note")).toBeVisible({ timeout: 4_000 });
+  }).toPass({ timeout: 20_000, intervals: [1_200] });
   await scope.getByLabel("6-digit code").fill(await fetchOtp(email));
   await scope.getByTestId("verify-code").click();
   return email;

@@ -60,6 +60,10 @@ jobs:
           KEY=$(npx supabase status -o json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s.slice(s.indexOf("{")));process.stdout.write(j.PUBLISHABLE_KEY||j.ANON_KEY)})')
           test -n "$KEY" || { echo "::error::Could not read local Supabase key (VOUCH-CI-001)"; exit 1; }
           echo "::add-mask::$KEY"
+          SERVICE=$(npx supabase status -o json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s.slice(s.indexOf("{")));process.stdout.write(j.SERVICE_ROLE_KEY||j.SECRET_KEY||"")})')
+          test -n "$SERVICE" || { echo "::error::Could not read local service-role key (VOUCH-CI-002)"; exit 1; }
+          echo "::add-mask::$SERVICE"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE" >> "$GITHUB_ENV"  # tests only: promotes a test user to admin
           {
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$KEY"
             echo "SUPABASE_ANON_KEY=$KEY"

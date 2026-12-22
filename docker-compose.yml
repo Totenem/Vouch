@@ -49,6 +49,7 @@ services:
     environment:
       BASE_URL: http://vouch-web.internal:3000
       MAILPIT_API: http://host.docker.internal:54324/api/v1
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-} # set by `npm run test:docker`; admin tests only
       CI: "true"
     volumes:
       - .:/app
