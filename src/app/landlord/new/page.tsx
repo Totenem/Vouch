@@ -154,7 +154,7 @@ export default function LandlordWizard() {
         total={TOTAL_STEPS}
         onBack={back}
         title="Tap your pin on the Calamba map"
-        subtitle="Drag the pin or tap the map. Tenants see distance, not your exact address."
+        subtitle="Drag the pin or tap the map. Tenants see this pin and your barangay, never a street address. Put it nearby if you prefer."
         footer={
           <PrimaryButton testId="next" onClick={() => setStep(2)}>
             Continue
